@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Anatomy Atlas</title>
+  <rect width="512" height="512" fill="#171c1c"/>
+  <!-- A compact anatomical figure: paired pectorals, sternum and abdominal wall. -->
+  <circle cx="256" cy="115" r="33" fill="#e5d8c4"/>
+  <path d="M239 156h34l8 28-25 24-25-24z" fill="#b55d50"/>
+  <path d="M227 180c-24 3-59 15-75 34-13 16-22 42-25 67l24 10 24-53 12 94-12 70 45 27 36-37 36 37 45-27-12-70 12-94 24 53 24-10c-3-25-12-51-25-67-16-19-51-31-75-34l-29 25z" fill="#9f4c43"/>
+  <path d="M243 205c-24-20-55-11-70 18 10 29 34 49 70 46zM269 205c24-20 55-11 70 18-10 29-34 49-70 46z" fill="#d47a66"/>
+  <path d="M171 232l-19 39 6-43c4-14 15-27 30-33zM341 232l19 39-6-43c-4-14-15-27-30-33z" fill="#bd6557"/>
+  <path d="M256 202v72" stroke="#e5d8c4" stroke-width="9" stroke-linecap="round"/>
+  <path d="M245 288c-14-6-30-4-35 5l2 24h33zM267 288c14-6 30-4 35 5l-2 24h-33zM245 329h-32l5 25h27zM267 329h32l-5 25h-27zM245 366h-24l11 26 13 9zM267 366h24l-11 26-13 9z" fill="#d47a66"/>
+  <path d="M181 275l16 40-7 50M331 275l-16 40 7 50" stroke="#e5d8c4" stroke-width="5" stroke-linecap="round" fill="none" opacity=".7"/>
+</svg>
