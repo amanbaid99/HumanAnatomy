@@ -59,7 +59,7 @@ host or CDN is required.
 
 Open **Study views** above the model. Each guide has three stops and selects the
 relevant layer, region, bones and camera angle. Previous and Next move through the
-study; Finish study or Back to full body restores all structures and clears search.
+study; Finish study or Full body restores all structures and clears search.
 Search can reveal muscles outside the current guided area.
 
 On a phone, a small missed tap can find a muscle within ten CSS pixels. Hold a

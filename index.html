@@ -116,7 +116,7 @@
     max-width:min(52ch,calc(100% - 40px));
   }
   #masthead h1{
-    margin:0;font:400 1.3125rem/1.2 Georgia,"Iowan Old Style","Times New Roman",serif;
+    margin:0;font:600 1.3125rem/1.2 var(--font-ui);
     letter-spacing:.2px;
   }
   #masthead p{
@@ -136,22 +136,6 @@
   }
   #view-dock button:hover{background:var(--bg-2);color:var(--text);}
   #view-dock .sep{width:1px;height:18px;background:var(--line);margin:0 3px;}
-
-  /* Light / dark switch, top right of the view. */
-  #theme-toggle{
-    position:absolute;top:16px;right:16px;z-index:5;
-    width:38px;height:38px;border-radius:10px;
-    display:flex;align-items:center;justify-content:center;
-    background:var(--float);backdrop-filter:blur(12px);
-    border:1px solid var(--line-soft);color:var(--text-2);
-    transition:background .15s,color .15s;
-  }
-  #theme-toggle:hover{background:var(--bg-2);color:var(--text);}
-  #theme-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-  #theme-toggle svg{width:18px;height:18px;}
-  #theme-toggle .moon{display:none;}
-  :root[data-theme="light"] #theme-toggle .sun{display:none;}
-  :root[data-theme="light"] #theme-toggle .moon{display:block;}
 
   #stats{
     position:absolute;bottom:22px;right:calc(var(--panel-w) + 24px);z-index:4;
@@ -277,7 +261,7 @@
     padding:1px 5px;font-size:0.6875rem;font-family:inherit;color:var(--text-2);
   }
   #d-name{
-    margin:0 0 6px;font:400 1.25rem/1.25 Georgia,"Iowan Old Style","Times New Roman",serif;
+    margin:0 0 6px;font:400 1.25rem/1.25 var(--font-name);
   }
   .badges{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:15px;}
   .badge{
@@ -340,7 +324,7 @@
       margin-right:7px;vertical-align:1px;
     }
     #peek h2{
-      display:inline;font-family:Georgia,"Times New Roman",serif;
+      display:inline;font-family:var(--font-name);
       font-weight:400;font-size:1.125rem;color:var(--text);margin:0;
     }
     #peek .peek-region{
@@ -418,7 +402,7 @@
   /* Opened inside another app (?embed=1): the title and counter give way to the model. */
   [data-embed="1"] #masthead, [data-embed="1"] #stats{display:none;}
 </style>
-<link rel="stylesheet" href="./src/interface.css?v=hig-1">
+<link rel="stylesheet" href="./src/interface.css?v=hig-2">
 </head>
 <body>
 
@@ -445,7 +429,7 @@
     </div>
 
     <div class="stage-actions">
-      <button id="return-body" hidden><span class="desktop-title">← Back to full body</span><span class="mobile-title">← Full body</span></button>
+      <button id="return-body" hidden>← Full body</button>
       <details id="study-picker">
         <summary>Study views <span aria-hidden="true">⌄</span></summary>
         <div class="study-menu" aria-label="Guided study views">
@@ -463,10 +447,6 @@
       <div class="guide-navigation"><button id="study-prev">← Previous</button><button id="study-next">Next →</button></div>
     </section>
 
-    <button id="theme-toggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
-      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
-      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.3 8.3 0 0 1 9.4 4a8.3 8.3 0 1 0 10.6 10.6z"/></svg>
-    </button>
 
   </div>
 
@@ -560,7 +540,7 @@
       </div>
 
       <div id="detail" hidden>
-        <button id="detail-full-body">← Back to full body</button>
+        <button id="detail-full-body">← Full body</button>
         <h3 id="d-name"></h3>
         <button id="hide-muscle" class="peel-action">Hide this muscle · see underneath</button>
         <div class="badges">
@@ -589,6 +569,15 @@
         <div class="field clinical" id="d-clinical-row" hidden>
           <label>Clinical note</label><p id="d-clinical"></p>
         </div>
+      </div>
+    </div>
+
+    <div class="sec" id="appearance">
+      <h2 id="appearance-title">Appearance</h2>
+      <div class="seg" role="radiogroup" aria-labelledby="appearance-title">
+        <input type="radio" name="appearance" id="appearance-system" value="system" checked><label for="appearance-system">System</label>
+        <input type="radio" name="appearance" id="appearance-light" value="light"><label for="appearance-light">Light</label>
+        <input type="radio" name="appearance" id="appearance-dark" value="dark"><label for="appearance-dark">Dark</label>
       </div>
     </div>
 
@@ -646,7 +635,7 @@
   <button id="load-retry" hidden>Try again</button>
 </div>
 
-<script type="module" src="./src/app.js?v=critique-1"></script>
+<script type="module" src="./src/app.js?v=hig-2"></script>
 <noscript>
   <p style="padding:24px;color:var(--text-2)">This anatomy explorer renders in 3D and needs JavaScript enabled.</p>
 </noscript>

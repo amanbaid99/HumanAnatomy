@@ -47,7 +47,7 @@ try {
     if(mobile)await page.click('#panel-toggle');
     await page.fill('#search','latissimus');await page.locator('#results .result').first().click();
     check(`${mode}: search escapes the study filter`,await page.isHidden('#study-guide')&&(await page.textContent('#d-name'))==='Latissimus dorsi'&&Number(await page.textContent('#stat-visible'))===total);
-    await page.click('#detail-full-body');
+    await page.click(mobile?'#detail-full-body':'#return-body');
     check(`${mode}: full-body shortcut clears search and selection`,(await page.inputValue('#search'))===''&&await page.isHidden('#detail')&&Number(await page.textContent('#stat-visible'))===total);
     check(`${mode}: study menu closes with Escape`,await (async()=>{await page.click('#study-picker summary');await page.keyboard.press('Escape');return !(await page.locator('#study-picker').evaluate(e=>e.open));})());
     check(`${mode}: no horizontal scrolling`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

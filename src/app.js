@@ -1372,7 +1372,7 @@ function animate() {
 
 // ---------------------------------------------------------------- theme ----
 
-function setTheme(name, remember) {
+function setTheme(name) {
   const t = THEMES[name] ? name : 'dark';
   document.documentElement.dataset.theme = t;
   scene.background.setHex(THEMES[t].page);
@@ -1380,27 +1380,38 @@ function setTheme(name, remember) {
   GHOST_TINT.setHex(THEMES[t].ghost);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', `#${THEMES[t].page.toString(16).padStart(6, '0')}`);
-  const other = t === 'light' ? 'dark' : 'light';
-  const btn = $('#theme-toggle');
-  btn.setAttribute('aria-label', `Switch to ${other} mode`);
-  btn.title = `Switch to ${other} mode`;
-  if (remember) {
-    try { localStorage.setItem('theme', t); } catch (e) { /* private mode: choice lasts the visit */ }
-  }
   applyVisibility();
 }
 
-$('#theme-toggle').addEventListener('click', () => {
-  setTheme(themeNow() === 'light' ? 'dark' : 'light', true);
-});
-
-// Until the visitor picks one, follow the system as it changes.
+// System, light or dark. A ?theme= link wins for the visit and is not saved;
+// otherwise the saved choice; otherwise follow the device as it changes.
 const systemLight = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
-systemLight?.addEventListener?.('change', (e) => {
+const isTheme = (t) => t === 'light' || t === 'dark';
+function startingAppearance() {
+  const linked = new URLSearchParams(location.search).get('theme');
+  if (isTheme(linked)) return linked;
   let saved = null;
-  try { saved = localStorage.getItem('theme'); } catch (err) { /* ignore */ }
-  if (!saved) setTheme(e.matches ? 'light' : 'dark', false);
+  try { saved = localStorage.getItem('theme'); } catch (e) { /* private mode */ }
+  return isTheme(saved) ? saved : 'system';
+}
+let appearance = startingAppearance();
+function applyAppearance() {
+  setTheme(appearance === 'system' ? (systemLight?.matches ? 'light' : 'dark') : appearance);
+}
+$(`#appearance-${appearance}`).checked = true;
+$$('[name="appearance"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    if (!radio.checked) return;
+    appearance = radio.value;
+    try {
+      if (appearance === 'system') localStorage.removeItem('theme');
+      else localStorage.setItem('theme', appearance);
+    } catch (e) { /* private mode: choice lasts the visit */ }
+    applyAppearance();
+  });
 });
+systemLight?.addEventListener?.('change', () => { if (appearance === 'system') applyAppearance(); });
+
 // ---------------------------------------------------------------- links ----
 //
 // Other apps (the Repd workout tracker) open the atlas at a set of muscles:
@@ -1428,7 +1439,6 @@ for (const pair of listParam('heat')) {
 }
 state.marked = new Set([...linked, ...state.heat.keys()]);
 if (params.get('embed') === '1') document.documentElement.dataset.embed = '1';
-const linkTheme = params.get('theme');
 
 if (state.marked.size) {
   records.filter((r) => state.marked.has(r.id)).forEach((r) => setHighlight(r, true, true));
@@ -1444,7 +1454,7 @@ if (state.marked.size) {
   updateSceneLayout(); resize();
 }
 
-setTheme(linkTheme === 'light' || linkTheme === 'dark' ? linkTheme : themeNow(), false);
+applyAppearance();
 
 applyVisibility();
 $('#muscle-total').textContent = records.length;

@@ -54,6 +54,18 @@ check('"more" opens the full detail', await page.locator('#panel').evaluate(
 ));
 check('the card hides while the panel is open', await page.locator('#peek').isHidden());
 check('nerve supply is populated', (await page.textContent('#d-nerve')).length > 3);
+check('the open sheet offers a way back to the full body', await page.locator('#detail-full-body').isVisible());
+
+// Settings are switches on a phone, and the whole row is the target.
+await page.locator('#toggle-skeleton').scrollIntoViewIfNeeded();
+const sw = await page.locator('#toggle-skeleton').boundingBox();
+const rowLabel = await page.locator('label[for="toggle-skeleton"]').boundingBox();
+check('a setting is a switch at the end of its row', sw.width >= 44 && sw.x > rowLabel.x + rowLabel.width - 1 && rowLabel.height >= 44,
+      JSON.stringify({ sw, rowLabel }));
+await page.touchscreen.tap(rowLabel.x + 20, rowLabel.y + 4);
+check('tapping the row flips the switch', !(await page.locator('#toggle-skeleton').isChecked()));
+await page.touchscreen.tap(sw.x + sw.width / 2, sw.y + sw.height / 2);
+check('tapping the switch flips it back', await page.locator('#toggle-skeleton').isChecked());
 
 await page.click('#panel-toggle');
 await page.waitForTimeout(600);

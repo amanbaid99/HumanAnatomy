@@ -127,6 +127,25 @@ await page.waitForTimeout(150);
 check('pressing 2 toggles the intermediate layer', await visible() < TOTAL,
       `got ${await visible()} of ${TOTAL}`);
 
+// 12. appearance: pick one, keep it, and be able to hand it back to the system
+const theme = () => page.locator('html').getAttribute('data-theme');
+await page.emulateMedia({ colorScheme: 'light' });
+await page.waitForTimeout(100);
+check('system appearance follows the device', await theme() === 'light' && await page.locator('#appearance-system').isChecked());
+await page.click('label[for="appearance-dark"]');
+check('dark can be chosen over a light device', await theme() === 'dark'
+  && await page.evaluate(() => localStorage.getItem('theme')) === 'dark');
+await page.click('label[for="appearance-system"]');
+check('system can be chosen again', await theme() === 'light'
+  && await page.evaluate(() => localStorage.getItem('theme')) === null);
+await page.emulateMedia({ colorScheme: 'dark' });
+await page.waitForTimeout(100);
+check('system keeps following the device afterwards', await theme() === 'dark');
+
+// 13. one reset, one name
+check('every reset control has the same name', await page.evaluate(() =>
+  ['#reset', '#return-body', '#detail-full-body'].every((s) => document.querySelector(s).textContent.replace('\u2190', '').trim() === 'Full body')));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (errors.length) { console.log('\nconsole errors:'); errors.forEach((e) => console.log(' ', e)); }
 await browser.close();
