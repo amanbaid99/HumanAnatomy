@@ -11,7 +11,8 @@ import {
   Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, BackSide, Color, Vector3,
 } from '../../vendor/three.module.min.js';
 import { tubeLoft, sheetLoft } from '../geometry/loft.js';
-import { applyOcclusionToMaterial } from '../geometry/occlusion.js';
+import { applyOcclusionToMaterial } from '../geometry/occlusion.js?v=motion-1';
+import { applyBend } from '../motion/bend.js?v=motion-1';
 import { MUSCLES } from './muscles.js';
 
 export const LAYERS = {
@@ -88,8 +89,9 @@ function muscleMaterial(layer, anatomical = false) {
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = (layer - 2) * 1.5;
     mat.polygonOffsetUnits = (layer - 2) * 1.5;
+    mat.userData.swell = { value: 0 };
     mat.onBeforeCompile = (shader) => {
-      applyOcclusionToMaterial(shader);
+      applyOcclusionToMaterial(shader, mat.userData.swell);
       shader.uniforms.uTendonColor = { value: TENDON_COLOR };
       shader.uniforms.uDefinition = { value: mat.userData.definition ?? 1 };
       shader.uniforms.uRim = { value: mat.userData.rim || 0 };
@@ -268,8 +270,10 @@ export function buildMuscles(atlas = null) {
       if (atlasGeometry) {
         const borderMaterial = new MeshBasicMaterial({ color: 0x492b28, side: BackSide });
         borderMaterial.onBeforeCompile = (shader) => {
-          shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n transformed += normal * 0.0010;');
+          applyBend(shader, mat.userData.swell);
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\n attribute float tendon;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normal * 0.0010;');
         };
         const border = new Mesh(geo, borderMaterial);
         border.name = 'muscle-boundary';

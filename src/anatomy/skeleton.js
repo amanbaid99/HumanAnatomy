@@ -27,7 +27,7 @@ export function boneMaterial() {
     color: 0xd9d0c2, roughness: 0.86, metalness: 0.0,
     transparent: true, opacity: 0.97,
   });
-  mat.onBeforeCompile = applyOcclusionToMaterial;
+  mat.onBeforeCompile = (shader) => applyOcclusionToMaterial(shader);
   return mat;
 }
 

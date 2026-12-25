@@ -242,7 +242,7 @@ const SKIN = 0xd2a68c;
 
 export function skinMaterial(color = 0xbe9a80, roughness = 0.78) {
   const mat = new MeshStandardMaterial({ color, roughness, metalness: 0 });
-  mat.onBeforeCompile = applyOcclusionToMaterial;
+  mat.onBeforeCompile = (shader) => applyOcclusionToMaterial(shader);
   return mat;
 }
 

@@ -18,19 +18,20 @@ import {
 import { STUDIES } from './studies.js?v=guided-labels-1';
 import { createModelLabels } from './model-labels.js?v=learn-1';
 import { searchMuscles } from './search.js';
+import { createRig, MOVEMENTS } from './motion/rig.js?v=motion-1';
+import { exercisesFor } from './exercises.js';
 import { seenFrom } from './anatomy/sides.js';
 import { createQuizRounds } from './quiz.js';
-import { createMovementController } from './movement.js?v=movement-explainer-1';
+import { createMovementController } from './movement.js?v=motion-1';
 
 import { OrbitControls } from './controls.js?v=study-views-1';
-import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=learn-1';
-import { loadAtlas } from './anatomy/atlas.js?v=guided-labels-1';
+import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=motion-1';
+import { loadAtlas } from './anatomy/atlas.js?v=motion-1';
 import { abdominalCutaway } from './anatomy/cutaway.js?v=guided-labels-1';
-import { bakeOcclusion } from './geometry/occlusion.js';
+import { bakeOcclusion } from './geometry/occlusion.js?v=motion-1';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
-const movement = createMovementController();
 
 // ---------------------------------------------------------------- scene ----
 
@@ -185,7 +186,8 @@ function contactShadow() {
   mesh.position.y = 0.002;
   return mesh;
 }
-scene.add(contactShadow());
+const floor = contactShadow();
+scene.add(floor);
 
 // ------------------------------------------------------------- anatomy ----
 
@@ -233,6 +235,7 @@ function setSkeletonFilter(re, side) {
 }
 
 const byId = new Map(records.map((r) => [r.uid, r]));
+const rig = createRig({ records, skeleton });
 
 /**
  * Bake occlusion once, per depth. A deep muscle is shaded by bone and the deep
@@ -331,6 +334,98 @@ const LABEL_SPOTS = {
   above: { x: -LABEL_BOX.width / 2, y: -LABEL_BOX.gap - LABEL_BOX.height, css: `translate(-50%,calc(-100% - ${LABEL_BOX.gap}px))` },
   below: { x: -LABEL_BOX.width / 2, y: LABEL_BOX.gap, css: `translate(-50%,${LABEL_BOX.gap}px)` },
 };
+
+// How far a working muscle's belly swells, in metres. Illustrative.
+const SWELL = 0.0035;
+
+/** Plays a muscle's movement on the body; see motion/rig.js. */
+const movement = createMovementController({
+  rig,
+  onEngage({ look, floor: standing = true }, side) {
+    const out = side === 'left' ? -1 : 1;
+    const vertical = (camera.fov * Math.PI) / 360;
+    const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+    const radius = (look.tall / 2 / Math.tan(Math.min(vertical, horizontal))) * 1.06;
+    controls.flyTo(new Vector3(look.at[0] * out, look.at[1], look.at[2]), radius, look.round * out, 1.4);
+    markView(null);
+    floor.visible = standing;
+    tooltip.hidden = true;
+  },
+  onPose(t) {
+    const rec = state.selected;
+    if (!rec) return;
+    rig.follow(rec, rec.originPoint, originDot.position);
+    rig.follow(rec, rec.insertionPoint, insertionDot.position);
+    pullGeometry.setFromPoints([originDot.position, insertionDot.position]);
+    pullLine.computeLineDistances();
+    const { swell } = rec.mesh.material.userData;
+    if (swell) swell.value = SWELL * t;
+    renderDirty = true;
+  },
+  onRelease() {
+    floor.visible = true;
+    records.forEach((r) => { if (r.mesh.material.userData.swell) r.mesh.material.userData.swell.value = 0; });
+    if (state.selected && markers.visible) showAttachments(state.selected);
+    renderDirty = true;
+  },
+  onChange() {
+    $$('.exercise-watch').forEach((b) => {
+      const on = b.dataset.playing === 'true' && movement.playing === b.dataset.movement;
+      if (!on) b.dataset.playing = 'false';
+      b.textContent = on ? 'Pause' : `Watch ${MOVEMENTS[b.dataset.movement].title.toLowerCase()}`;
+      b.setAttribute('aria-pressed', String(on));
+    });
+  },
+});
+
+/** Exercises for a muscle: the ones chosen for it, then ones that help. */
+function showExercises(rec) {
+  const { note, main, also } = exercisesFor(rec.id);
+  const noteLine = $('#exercise-note');
+  noteLine.textContent = note;
+  noteLine.hidden = !note;
+  const list = $('#exercise-list');
+  list.replaceChildren();
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const group = (title, exercises) => {
+    if (!exercises.length) return;
+    if (title) list.append(el('h5', '', title));
+    for (const exercise of exercises) {
+      const item = el('details', 'exercise');
+      const summary = el('summary');
+      summary.append(el('span', 'exercise-name', exercise.name), el('span', 'exercise-kit', exercise.kit));
+      const steps = el('ol');
+      exercise.steps.forEach((step) => steps.append(el('li', '', step)));
+      const watch = el('p', 'exercise-avoid');
+      watch.append(el('strong', '', 'Avoid: '), exercise.watch.charAt(0).toLowerCase() + exercise.watch.slice(1));
+      item.append(summary, steps, watch);
+      if (exercise.movement && rec.side) {
+        const button = el('button', 'exercise-watch', `Watch ${MOVEMENTS[exercise.movement].title.toLowerCase()}`);
+        button.type = 'button';
+        button.dataset.movement = exercise.movement;
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => {
+          const start = button.dataset.playing !== 'true';
+          $$('.exercise-watch').forEach((b) => { b.dataset.playing = 'false'; });
+          button.dataset.playing = String(start);
+          // A second exercise can share a movement that is already playing.
+          if (start === (movement.playing !== exercise.movement)) movement.demonstrate(exercise.movement);
+          else movement.refresh();
+        });
+        item.append(button);
+      }
+      list.append(item);
+    }
+  };
+  group('', main);
+  group(main.length ? 'Also works it' : '', also);
+  $('#exercise-advice').hidden = !main.length && !also.length;
+}
 
 /** Keep the two floating labels pinned to their markers. */
 const labelOrigin = $('#label-origin');
@@ -539,7 +634,7 @@ function select(rec, fly = true) {
   $('#return-body').hidden = !rec && !activeStudy;
   $('#selection-status').textContent = rec ? quiz ? 'Quiz muscle highlighted. Rotate to inspect it.' : `${rec.name}${rec.sideLabel} selected.` : 'Selection cleared.';
   if (!rec) {
-    movement.stop();
+    movement.reset();
     $('#detail').hidden = true;
     $('#detail-empty').hidden = false;
     $('#peek').hidden = true;
@@ -615,6 +710,7 @@ function revealDetail() {
 
 function showDetail(rec) {
   movement.update(rec);
+  showExercises(rec);
   $('#detail-empty').hidden = true;
   const d = $('#detail');
   d.hidden = false;
@@ -658,7 +754,7 @@ function hitAt(clientX, clientY) {
   for (const group of [face, head]) {
     if (group.visible) group.children.forEach((m) => { if (m.isMesh && m.visible) targets.push(m); });
   }
-  return raycaster.intersectObjects(targets, false)[0] || null;
+  return rig.whilePosed(() => raycaster.intersectObjects(targets, false)[0] || null);
 }
 
 function pick(clientX, clientY) {
@@ -739,7 +835,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (downAt) downAt.travelled = Math.max(downAt.travelled, Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y));
-  if (quiz || e.pointerType === 'touch' || downAt) { tooltip.hidden = true; return; }
+  if (quiz || e.pointerType === 'touch' || downAt || rig.active) { tooltip.hidden = true; return; }
   const rec = pick(e.clientX, e.clientY);
   if (rec !== state.hovered) {
     if (state.hovered && state.hovered !== state.selected) setHighlight(state.hovered, false);
@@ -1200,7 +1296,7 @@ document.addEventListener('click', (e) => {
 
 // Panel toggle on small screens
 function togglePanel() {
-  movement.stop();
+  movement.reset();
   if (quiz) restoreFullBody({ fly: false });
   const open = $('#panel').classList.toggle('open');
   $('#panel-toggle').setAttribute('aria-expanded', String(open));
@@ -1308,14 +1404,19 @@ $('#peek-close').addEventListener('click', () => select(null));
   peek.addEventListener('pointerup', release);
   peek.addEventListener('pointercancel', () => { startY = null; dragging = false; reset(false); });
 })();
-function openMuscleDetails(showMovement = false) {
+function openMuscleDetails(part = null) {
   $('#peek').hidden = true;
   $('#panel').classList.add('open');
   $('#panel-toggle').setAttribute('aria-expanded', 'true');
-  requestAnimationFrame(() => showMovement ? movement.reveal() : revealDetail());
+  requestAnimationFrame(() => {
+    if (part === 'movement') { movement.reveal(); movement.play(); }
+    else if (part === 'exercises') $('#exercise-pane').scrollIntoView({ block: 'start' });
+    else revealDetail();
+  });
 }
 $('#peek-more').addEventListener('click', () => openMuscleDetails());
-$('#peek-motion').addEventListener('click', () => openMuscleDetails(true));
+$('#peek-motion').addEventListener('click', () => openMuscleDetails('movement'));
+$('#peek-exercises').addEventListener('click', () => openMuscleDetails('exercises'));
 
 // Keyboard
 window.addEventListener('keydown', (e) => {
@@ -1365,6 +1466,8 @@ function updateSceneLayout() {
   let top = actions.bottom - wrap.getBoundingClientRect().top + 10;
   wrap.style.setProperty('--guide-top', `${Math.round(top)}px`);
   if (!guide.hidden && !panelOpen && !landscape) top += guide.offsetHeight + 10;
+  // The open sheet hides the buttons, so the model can have their row.
+  if (panelOpen && !landscape) top = Math.max(8, $('#masthead').getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 6);
   const footer = $('#panel-toggle').offsetHeight || 52;
   const peek = $('#peek');
   const bottom = panelOpen ? $('#panel').offsetHeight + 8
@@ -1415,7 +1518,7 @@ function animate() {
   // Labels also follow moving sheets even when the 3D scene is idle.
   camera.updateMatrixWorld();
   positionLabels();
-  modelLabels.update({ enabled: $('#toggle-labels').checked && !quiz, selected: state.selected });
+  modelLabels.update({ enabled: $('#toggle-labels').checked && !quiz && !rig.active, selected: state.selected });
   // Static anatomy needs no repeated GPU work while idle. This also keeps
   // the mobile sheet responsive on devices with a slower graphics processor.
   if (!renderDirty && !moving) return;
