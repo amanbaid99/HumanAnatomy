@@ -30,6 +30,7 @@ tracker shows the muscles an exercise works and a heatmap of training:
 | --- | --- | --- |
 | `muscles` | `?muscles=latissimus-dorsi,biceps-long` | Lights these up and dims the rest; the first is described in the card |
 | `heat` | `?heat=pectoralis-major:1,rectus-femoris:0.3` | Tints each muscle by a value from 0 (pale amber) to 1 (red) and dims the rest |
+| `dim` | `?dim=soft` | Keeps the unnamed muscles readable in muted grey instead of near black |
 | `view` | `?view=back` | Starts from `front`, `back`, `left`, `right` or `top`; otherwise the side most named muscles are on |
 | `theme` | `?theme=dark` | `light` or `dark` for this visit, without changing the saved choice |
 | `embed` | `?embed=1` | Hides the title and counter, for use inside another app |

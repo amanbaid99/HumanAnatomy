@@ -29,6 +29,13 @@ try{
  await p.click('#quiz-start');await p.click('#quiz-exit');await p.click('[data-view="back"]');
  const after=await goldPixels(p);check('heatmap colours survive quiz entry and exit',after>10&&after>before*.3);
  check('heatmap theme survives mode changes',await p.locator('html').getAttribute('data-theme')==='light');await p.close();
+ // Compare the thighs, which the link does not name, with and without the soft dim.
+ const thighs=async page=>{const png=await page.locator('#scene canvas').screenshot({timeout:90000});return page.evaluate(async b64=>{const img=new Image();img.src='data:image/png;base64,'+b64;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);const w=Math.round(img.width*.16),h=Math.round(img.height*.12),d=ctx.getImageData(Math.round(img.width*.42),Math.round(img.height*.56),w,h).data;let n=0;for(let i=0;i<d.length;i+=4)n+=(d[i]+d[i+1]+d[i+2])/3;return n/(w*h);},png.toString('base64'));};
+ const named='?muscles=pectoralis-major,deltoid-anterior&view=front&theme=dark&embed=1';
+ p=await open(named);const hard=await thighs(p);await p.close();
+ p=await open(named+'&dim=soft');const softened=await thighs(p);
+ check(`soft dim keeps unnamed muscles readable (${hard.toFixed(0)} to ${softened.toFixed(0)})`,softened>hard*1.3);
+ check('soft dim keeps the named muscles',(await p.textContent('#selection-status')).includes('2 highlighted muscles'));await p.close();
  p=await open('?muscles=invalid&heat=soleus:NaN,invalid:.8&theme=other&embed=bad');
  check('invalid link values leave a working atlas',Number(await p.textContent('#stat-visible'))===Number(await p.textContent('#muscle-total'))&&await p.isVisible('#masthead')&&await p.isHidden('#peek'));
  await p.close();check('linked modes have no browser errors',errors.length===0);console.log(`\n${passed} link-integration checks passed`);
