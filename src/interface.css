@@ -381,6 +381,7 @@ input[type=range]:focus-visible{outline-offset:5px;}
 
 /* The layer badge shares the .layer class with the layer rows; keep the row padding off it. */
 .badge.layer{display:inline-block;padding:3px 7px;line-height:1.5;}
+@media(max-width:860px){.badge.layer{min-height:0;}}
 
 /* ---- Apple HIG pass: type floor, scaling text, hit regions ---- */
 

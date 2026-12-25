@@ -55,6 +55,8 @@ check('"more" opens the full detail', await page.locator('#panel').evaluate(
 check('the card hides while the panel is open', await page.locator('#peek').isHidden());
 check('nerve supply is populated', (await page.textContent('#d-nerve')).length > 3);
 check('the open sheet offers a way back to the full body', await page.locator('#detail-full-body').isVisible());
+check('the badges stay compact', await page.evaluate(() =>
+  [...document.querySelectorAll('.badges .badge')].every((b) => b.getBoundingClientRect().height < 32)));
 
 // Settings are switches on a phone, and the whole row is the target.
 await page.locator('#toggle-skeleton').scrollIntoViewIfNeeded();
