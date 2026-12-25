@@ -22,7 +22,7 @@ export const LAYERS = {
 
 export const GROUPS = [
   { id: 'head', label: 'Head & jaw' },
-  { id: 'neck', label: 'Neck' },
+  { id: 'neck', label: 'Head & neck' },
   { id: 'shoulder', label: 'Shoulder & cuff' },
   { id: 'chest', label: 'Chest' },
   { id: 'back', label: 'Back' },

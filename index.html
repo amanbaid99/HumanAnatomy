@@ -206,7 +206,7 @@
     display:flex;align-items:center;gap:9px;width:100%;text-align:left;
     padding:7px 9px;border-radius:6px;
   }
-  .result:hover{background:var(--hover);}
+  .result:hover,.result[aria-selected="true"]{background:var(--hover);}
   .result .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
   .result .r-name{flex:1;font-size:0.8438rem;}
   .result .r-region{font-size:0.6875rem;color:var(--text-3);}
@@ -402,7 +402,7 @@
   /* Opened inside another app (?embed=1): the title and counter give way to the model. */
   [data-embed="1"] #masthead, [data-embed="1"] #stats{display:none;}
 </style>
-<link rel="stylesheet" href="./src/interface.css?v=hig-3">
+<link rel="stylesheet" href="./src/interface.css?v=learn-1">
 </head>
 <body>
 
@@ -426,6 +426,10 @@
       <span class="sep"></span>
       <button id="cuff-view" aria-pressed="false" title="Preset: peel to the deep layer and frame the rotator cuff"><svg class="preset-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6"/></svg>Rotator cuff</button>
       <button id="reset" title="Restore all muscles and return to the full body">Full body</button>
+    </div>
+
+    <div id="heat-legend" role="img" aria-label="Colour key: pale amber muscles were trained least, red muscles most" hidden>
+      <strong>Trained</strong><span class="heat-scale" aria-hidden="true"></span><span class="heat-ends" aria-hidden="true"><span>Least</span><span>Most</span></span>
     </div>
 
     <div class="stage-actions">
@@ -459,8 +463,9 @@
       <h2>Find a muscle</h2>
       <div class="search-wrap">
         <input id="search" type="text" autocomplete="off" spellcheck="false"
-               aria-label="Find a muscle" placeholder="Try shoulder, calf, or a muscle name&hellip;">
-        <div id="results" hidden></div>
+               aria-label="Find a muscle" placeholder="Try lats, shoulder or soleus&hellip;"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results">
+        <div id="results" role="listbox" aria-label="Matching muscles" hidden></div>
       </div>
     </div>
 
@@ -635,7 +640,7 @@
   <button id="load-retry" hidden>Try again</button>
 </div>
 
-<script type="module" src="./src/app.js?v=hig-2"></script>
+<script type="module" src="./src/app.js?v=learn-1"></script>
 <noscript>
   <p style="padding:24px;color:var(--text-2)">This anatomy explorer renders in 3D and needs JavaScript enabled.</p>
 </noscript>
