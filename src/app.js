@@ -280,6 +280,10 @@ for (const rec of records) {
  */
 // What dimmed muscles recede towards: dark on a dark page, pale on a light one.
 const GHOST_TINT = new Color(THEMES[themeNow()].ghost);
+// What the unnamed muscles fade towards with ?dim=soft: a mid neutral that
+// keeps the shape of the body in both themes while red still stands out.
+const SOFT_TINT = new Color(0x8f8680);
+const SOFT_MIX = 0.78;
 const _tint = new Color();
 
 const markers = new Group();
@@ -500,6 +504,9 @@ const state = {
   // Set by a link (see "Links" below): muscles to light up, and how much each was trained.
   marked: new Set(),
   heat: new Map(),
+  // ?dim=soft: the unnamed muscles step back to a readable, muted body
+  // instead of near black.
+  softDim: false,
 };
 
 function meshVisible(rec) {
@@ -525,6 +532,9 @@ function applyVisibility() {
   const recede = dissecting ? 0.36 : 0.56;
   // A link that names muscles drops everything else back the same way.
   const marking = !quiz && !state.skeletonFilter && !focusing && state.marked.size > 0;
+  // ?dim=soft holds while a named muscle is selected too, so opening its card
+  // does not turn the rest of the body dark again.
+  const soft = state.softDim && !quiz && !state.skeletonFilter && state.marked.size > 0;
 
   records.forEach((rec) => {
     rec.mesh.visible = meshVisible(rec);
@@ -552,7 +562,8 @@ function applyVisibility() {
 
     // Dimming darkens rather than fades. Fading 180 overlapping surfaces just
     // stacks their alpha back up to opaque, and looks like fog.
-    if (focusing && !isSelected) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(GHOST_TINT, recede);
+    if (soft && !state.marked.has(rec.id) && !isSelected) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(SOFT_TINT, SOFT_MIX);
+    else if (focusing && !isSelected) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(GHOST_TINT, recede);
     else if (marking && !state.marked.has(rec.id)) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(GHOST_TINT, 0.86);
     else if (marking) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(heatColor(state.heat.get(rec.id) ?? 1), 0.85);
     else mat.color.setHex(rec.baseColor);
@@ -563,14 +574,14 @@ function applyVisibility() {
   });
 
   // The skeleton stays as orientation, but recedes.
-  boneMat.color.copy(_tint.setHex(BONE_BASE)).lerp(GHOST_TINT, focusing ? recede * 0.75 : 0);
+  boneMat.color.copy(_tint.setHex(BONE_BASE)).lerp(GHOST_TINT, focusing && !soft ? recede * 0.75 : 0);
 
   // The face is only there for reference, so it steps back with everything else
   // instead of staying the reddest thing on screen.
   face.children.forEach((m) => {
     if (!m.isMesh || !m.material?.color) return;
     m.userData.baseColor ??= m.material.color.getHex();
-    m.material.color.copy(_tint.setHex(m.userData.baseColor)).lerp(GHOST_TINT, marking ? 0.86 : focusing ? recede : 0);
+    m.material.color.copy(_tint.setHex(m.userData.baseColor)).lerp(soft ? SOFT_TINT : GHOST_TINT, soft ? SOFT_MIX : marking ? 0.86 : focusing ? recede : 0);
   });
 
   head.visible = !state.skeletonFilter;
@@ -1592,6 +1603,8 @@ systemLight?.addEventListener?.('change', () => { if (appearance === 'system') a
 //                                           the first is described in the card
 //   ?heat=pectoralis-major:1,soleus:0.2     tint by how much each was trained,
 //                                           from pale amber (little) to red (most)
+//   ?dim=soft                               keep the unnamed muscles readable,
+//                                           in muted grey rather than near black
 //   ?view=front|back   ?theme=light|dark    ?embed=1 hides the masthead
 // Unknown ids are ignored, so an old link never breaks the page.
 
@@ -1605,6 +1618,7 @@ function heatColor(h) {
 const params = new URLSearchParams(location.search);
 const knownIds = new Set(records.map((r) => r.id));
 const listParam = (name) => (params.get(name) || '').split(',').map((s) => s.trim()).filter(Boolean);
+state.softDim = params.get('dim') === 'soft';
 const linked = listParam('muscles').filter((id) => knownIds.has(id));
 for (const pair of listParam('heat')) {
   const [id, value] = pair.split(':');
