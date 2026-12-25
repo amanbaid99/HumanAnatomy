@@ -83,6 +83,6 @@ export function createMovementController() {
       $('#motion-snapshots').innerHTML=[['Start',demo.from,demo.start],['Finish',demo.to,demo.end]].map(([label,text,angle])=>`<div><span>${label}</span><svg viewBox="0 0 260 230" aria-hidden="true"><g transform="translate(130 115)">${limb(demo,angle)}</g></svg><p>${text}</p></div>`).join('');
       draw(0);stop();
     },
-    reveal(){pane.scrollIntoView({block:'nearest',behavior:preference.matches?'auto':'smooth'});},
+    reveal(){pane.scrollIntoView({block:'start',behavior:preference.matches?'auto':'smooth'});},
   };
 }

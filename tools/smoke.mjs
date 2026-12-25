@@ -58,11 +58,11 @@ check('nerve supply is populated', (await page.textContent('#d-nerve')).includes
 check('clinical note is shown', !(await page.locator('#d-clinical-row').isHidden()));
 
 // 5. isolate
-await page.check('#toggle-isolate');
+await page.click('label[for="mode-isolate"]');
 await page.waitForTimeout(200);
 const iso = await visible();
 check('isolate leaves only that muscle, both sides', iso === 2, `got ${iso}`);
-await page.uncheck('#toggle-isolate');
+await page.click('label[for="mode-dim"]');
 
 // 6. x-ray slider makes outer layers transparent
 await page.locator('#xray').fill('40');
@@ -116,10 +116,10 @@ check('focus mode dims the other muscles', await page.evaluate(() => {
   const c = document.querySelector('canvas');
   return !!c;
 }));
-await page.uncheck('#toggle-focus');
+await page.click('label[for="mode-all"]');
 await page.waitForTimeout(200);
-check('focus can be switched off', !(await page.locator('#toggle-focus').isChecked()));
-await page.check('#toggle-focus');
+check('focus can be switched off', await page.locator('#mode-all').isChecked());
+await page.click('label[for="mode-dim"]');
 
 // 11. keyboard peel
 await page.keyboard.press('2');

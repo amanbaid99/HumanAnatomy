@@ -136,8 +136,6 @@
   }
   #view-dock button:hover{background:var(--bg-2);color:var(--text);}
   #view-dock .sep{width:1px;height:18px;background:var(--line);margin:0 3px;}
-  #cuff-view{color:var(--accent) !important;font-weight:500;}
-  #cuff-view:hover{background:var(--wash-strong) !important;}
 
   /* Light / dark switch, top right of the view. */
   #theme-toggle{
@@ -420,7 +418,7 @@
   /* Opened inside another app (?embed=1): the title and counter give way to the model. */
   [data-embed="1"] #masthead, [data-embed="1"] #stats{display:none;}
 </style>
-<link rel="stylesheet" href="./src/interface.css?v=movement-explainer-1">
+<link rel="stylesheet" href="./src/interface.css?v=critique-1">
 </head>
 <body>
 
@@ -432,17 +430,18 @@
       <span class="eyebrow">THE ANATOMY ATLAS <span aria-hidden="true">/</span> INTERACTIVE STUDY</span>
       <h1><span class="desktop-title">A closer look at the human body.</span><span class="mobile-title">Anatomy Atlas</span></h1>
       <p>Drag to rotate &middot; scroll to zoom &middot; select a muscle</p>
+      <p id="stats"><span id="stat-visible">0</span> of <span id="muscle-total">0</span> muscles shown</p>
     </div>
 
     <div class="dock" id="view-dock" role="group" aria-label="Camera views and study presets">
       <button id="restore-muscles" hidden>Restore hidden</button>
-      <button data-view="front">Front</button>
-      <button data-view="back">Back</button>
-      <button data-view="left">Left</button>
-      <button data-view="right">Right</button>
-      <button data-view="top">Top</button>
+      <button data-view="front" aria-pressed="false">Front</button>
+      <button data-view="back" aria-pressed="false">Back</button>
+      <button data-view="left" aria-pressed="false">Left</button>
+      <button data-view="right" aria-pressed="false">Right</button>
+      <button data-view="top" aria-pressed="false">Top</button>
       <span class="sep"></span>
-      <button id="cuff-view" title="Peel to the deep layer and frame the rotator cuff">Rotator cuff</button>
+      <button id="cuff-view" aria-pressed="false" title="Preset: peel to the deep layer and frame the rotator cuff"><svg class="preset-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6"/></svg>Rotator cuff</button>
       <button id="reset" title="Restore all muscles and return to the full body">Full body</button>
     </div>
 
@@ -471,7 +470,6 @@
       <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.3 8.3 0 0 1 9.4 4a8.3 8.3 0 1 0 10.6 10.6z"/></svg>
     </button>
 
-    <div id="stats"><span id="stat-visible">0</span> of <span id="muscle-total">0</span> muscles shown</div>
   </div>
 
   <aside id="panel" aria-label="Anatomy study controls">
@@ -492,23 +490,23 @@
       <h2>01 &nbsp; Tissue layers <span class="tools"><span>keys 1 / 2 / 3</span></span></h2>
       <label class="layer">
         <input type="checkbox" data-layer="1" checked>
-        <span class="sw" style="background:var(--l1)"></span>
+        <span class="sw" style="background:var(--l1)" aria-hidden="true">1</span>
         <span class="nm">Superficial</span><span class="ct" id="count-1"></span>
       </label>
       <label class="layer">
         <input type="checkbox" data-layer="2" checked>
-        <span class="sw" style="background:var(--l2)"></span>
+        <span class="sw" style="background:var(--l2)" aria-hidden="true">2</span>
         <span class="nm">Intermediate</span><span class="ct" id="count-2"></span>
       </label>
       <label class="layer">
         <input type="checkbox" data-layer="3" checked>
-        <span class="sw" style="background:var(--l3)"></span>
+        <span class="sw" style="background:var(--l3)" aria-hidden="true">3</span>
         <span class="nm">Deep</span><span class="ct" id="count-3"></span>
       </label>
 
       <input type="range" id="xray" min="12" max="100" value="100">
       <div class="row">
-        <label for="xray">See through outer layers</label>
+        <label for="xray">Outer layer opacity</label>
         <span class="val" id="xray-val">100%</span>
       </div>
 
@@ -528,14 +526,14 @@
         <input type="checkbox" id="toggle-skeleton" checked>
         <label for="toggle-skeleton">Show skeleton</label>
       </div>
-      <div class="row">
-        <input type="checkbox" id="toggle-focus" checked>
-        <label for="toggle-focus">Dim the rest when one is selected</label>
-      </div>
-      <div class="row">
-        <input type="checkbox" id="toggle-isolate">
-        <label for="toggle-isolate">Isolate selected muscle</label>
-      </div>
+      <fieldset class="select-mode">
+        <legend>When a muscle is selected</legend>
+        <div class="seg">
+          <input type="radio" name="select-mode" id="mode-all" value="all"><label for="mode-all">Show all</label>
+          <input type="radio" name="select-mode" id="mode-dim" value="dim" checked><label for="mode-dim">Dim the rest</label>
+          <input type="radio" name="select-mode" id="mode-isolate" value="isolate"><label for="mode-isolate">Isolate</label>
+        </div>
+      </fieldset>
     </div>
 
     <div class="sec">
@@ -651,7 +649,7 @@
   <button id="load-retry" hidden>Try again</button>
 </div>
 
-<script type="module" src="./src/app.js?v=movement-explainer-1"></script>
+<script type="module" src="./src/app.js?v=critique-1"></script>
 <noscript>
   <p style="padding:24px;color:var(--text-2)">This anatomy explorer renders in 3D and needs JavaScript enabled.</p>
 </noscript>

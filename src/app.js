@@ -565,7 +565,7 @@ function frame(rec) {
 
 /** On a phone the sheet is one scrolling page; bring the detail card into view. */
 function revealDetail() {
-  if (!isNarrow()) return;
+  if (!isNarrow()) { $('#panel-content').scrollTop = 0; return; }
   const panel = $('#panel');
   const pane = $('#detail-pane');
   const handle = $('#panel-toggle').offsetHeight;
@@ -779,14 +779,28 @@ $('#toggle-skeleton').addEventListener('change', (e) => {
   state.skeleton = e.target.checked;
   applyVisibility();
 });
-$('#toggle-isolate').addEventListener('change', (e) => {
-  state.isolate = e.target.checked;
-  applyVisibility();
+// What happens to everything else while a muscle is selected: one choice of
+// three, so "dim" and "isolate" can no longer be set against each other.
+function selectMode() { return state.isolate ? 'isolate' : state.focus ? 'dim' : 'all'; }
+function syncSelectMode() { $(`#mode-${selectMode()}`).checked = true; }
+$$('[name="select-mode"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    if (!radio.checked) return;
+    state.isolate = radio.value === 'isolate';
+    state.focus = radio.value !== 'all';
+    applyVisibility();
+  });
 });
-$('#toggle-focus').addEventListener('change', (e) => {
-  state.focus = e.target.checked;
-  applyVisibility();
-});
+
+// The dock shows which camera view or preset is current. A drag on the model,
+// or a selection that flies the camera, leaves that view, so the marker is
+// cleared rather than left pointing at a view that is no longer on screen.
+function markView(id) {
+  $$('#view-dock [aria-pressed]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(id != null && (b.dataset.view === id || b.id === id)));
+  });
+}
+renderer.domElement.addEventListener('pointerdown', () => markView(null));
 
 // View presets
 const VIEWS = {
@@ -799,6 +813,7 @@ $$('[data-view]').forEach((btn) => {
     const [theta, phi] = VIEWS[btn.dataset.view];
     if (activeStudy) restoreFullBody({ fly: false });
     controls.flyTo(new Vector3(0, 0.94, 0), HOME.radius, theta, phi);
+    markView(btn.dataset.view);
   });
 });
 
@@ -815,8 +830,8 @@ function restoreFullBody({ fly = true } = {}) {
   $('#results').hidden = true;
   setLayers([1, 2, 3]);
   setRegions('all');
-  state.isolate = false; $('#toggle-isolate').checked = false;
-  state.focus = true; $('#toggle-focus').checked = true;
+  state.isolate = false;
+  state.focus = true; syncSelectMode();
   state.skeleton = true; $('#toggle-skeleton').checked = true;
   state.skeletonFilter = null;
   state.sideFilter = null;
@@ -826,6 +841,7 @@ function restoreFullBody({ fly = true } = {}) {
   setLinkHighlights(true);
   announceLinkHighlights();
   applyVisibility();
+  markView(null);
   if (fly) {
     controls.flyTo(new Vector3(0, 0.94, 0), HOME.radius, HOME.theta, HOME.phi);
     $('#study-picker summary').focus({ preventScroll: true });
@@ -895,8 +911,9 @@ function runStudyStep() {
   state.skeletonFilter = study.bones;
   setLinkHighlights(false);
   state.skeleton = true; $('#toggle-skeleton').checked = true;
-  state.focus = !study.dissection; $('#toggle-focus').checked = state.focus;
-  state.isolate = false; $('#toggle-isolate').checked = false;
+  state.focus = !study.dissection;
+  state.isolate = false; syncSelectMode();
+  markView(null);
   state.xray = 1; $('#xray').value = 100; $('#xray-val').textContent = '100%';
   $('#panel').classList.remove('open');
   $('#panel-toggle').setAttribute('aria-expanded', 'false');
@@ -1040,6 +1057,7 @@ $('#cuff-view').addEventListener('click', () => {
     select(sup, false);
     controls.flyTo(new Vector3(0.116, 1.372, -0.046), 0.62, 2.42, 1.14, 900);
   }
+  markView('cuff-view');
 });
 
 // Search
@@ -1238,7 +1256,7 @@ window.addEventListener('keydown', (e) => {
   // Only swallow shortcuts while text is genuinely being typed. A focused
   // checkbox or slider should not disable the layer keys.
   const el = e.target;
-  const typing = el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'range';
+  const typing = el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'range';
   if (typing) {
     if (e.key === 'Escape') { searchInput.blur(); resultsBox.hidden = true; }
     return;

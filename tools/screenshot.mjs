@@ -31,7 +31,7 @@ const SHOTS = [
       await p.waitForTimeout(300);
       await p.locator('#results .result').first().click();
       await p.waitForTimeout(1600);
-      await p.uncheck('#toggle-focus');
+      await p.click('label[for="mode-all"]');
     } },
   { name: 'selected-deep', setup: async (p) => {
       // A deep muscle picked from the search: the case that used to be

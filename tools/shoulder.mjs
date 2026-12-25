@@ -54,7 +54,7 @@ for (const v of VIEWS) {
   await page.waitForTimeout(700);
   await page.click('#cuff-view');
   await page.waitForTimeout(1600);
-  await page.uncheck('#toggle-focus');
+  await page.click('label[for="mode-all"]');
   theta = 2.42; phi = 1.14;
   await orbit(v.theta - theta, v.phi - phi);
   await page.mouse.move(CX, CY);
