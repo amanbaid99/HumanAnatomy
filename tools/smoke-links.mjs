@@ -25,8 +25,9 @@ try{
  p=await open('?heat=soleus:0.2,pectoralis-major:1,not-a-muscle:2&view=back&theme=light');
  check('heatmap ignores unknown muscles',(await p.textContent('#selection-status')).includes('2 highlighted muscles'));
  check('heatmap without a named main muscle has no detail card',await p.isHidden('#peek'));
+ check('a heatmap explains its colours',await p.isVisible('#heat-legend'));
  const before=await goldPixels(p);check('low-heat muscle has amber surface pixels',before>10);
- await p.click('#quiz-start');await p.click('#quiz-exit');await p.click('[data-view="back"]');
+ await p.click('#quiz-start');check('the colour key goes with the heatmap',await p.isHidden('#heat-legend'));await p.click('#quiz-exit');await p.click('[data-view="back"]');
  const after=await goldPixels(p);check('heatmap colours survive quiz entry and exit',after>10&&after>before*.3);
  check('heatmap theme survives mode changes',await p.locator('html').getAttribute('data-theme')==='light');await p.close();
  // Compare the thighs, which the link does not name, with and without the soft dim.

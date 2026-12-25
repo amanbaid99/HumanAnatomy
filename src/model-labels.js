@@ -18,7 +18,7 @@ export function createModelLabels({ camera, canvas, records, references, contain
     if (signature === next) return;
     signature = next;
     const mobile = innerWidth <= 860, width = mobile ? 112 : 148, height = 38;
-    const blockers = ['#masthead','.stage-actions','#study-guide','#peek','#panel','#view-dock','#label-origin','#label-insertion','#pick-choices']
+    const blockers = ['#masthead','.stage-actions','#study-guide','#peek','#panel','#view-dock','#label-origin','#label-insertion','#pick-choices','#heat-legend']
       .map(s => document.querySelector(s)).filter(e => e && !e.hidden && getComputedStyle(e).visibility !== 'hidden')
       .map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
     const targets = visible.map(r => r.mesh);

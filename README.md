@@ -15,7 +15,8 @@ layers, search muscles, and inspect actions, attachment descriptions and nerve s
 - Origin and insertion markers, clinical notes, and a dedicated rotator cuff view.
 - Light and dark themes, keyboard controls and a mobile details sheet.
 - A dedicated mobile canvas area, compact cards and safe-area-aware controls.
-- Labelled movement schematics for supported shoulder, elbow, knee, ankle and hip actions.
+- Joint movements played on the anatomy itself: 24 movements covering 59 structures.
+- 56 exercises, listed by the muscle they build, with steps and a demonstration on the body.
 - Close-up tissue shading on the selected muscle, with distance-filtered detail.
 - Five-question identification quizzes with scores, action and nerve-supply feedback.
 - Three-step shoulder, knee, hip and spine studies with automatic framing and peeling.
@@ -29,9 +30,9 @@ tracker shows the muscles an exercise works and a heatmap of training:
 | Parameter | Example | Effect |
 | --- | --- | --- |
 | `muscles` | `?muscles=latissimus-dorsi,biceps-long` | Lights these up and dims the rest; the first is described in the card |
-| `heat` | `?heat=pectoralis-major:1,rectus-femoris:0.3` | Tints each muscle by a value from 0 (pale amber) to 1 (red) and dims the rest |
+| `heat` | `?heat=pectoralis-major:1,rectus-femoris:0.3` | Tints each muscle by a value from 0 (pale amber) to 1 (red), dims the rest and shows a colour key |
 | `dim` | `?dim=soft` | Keeps the unnamed muscles readable in muted grey instead of near black |
-| `view` | `?view=back` | Starts from `front`, `back`, `left`, `right` or `top`; otherwise the side most named muscles are on |
+| `view` | `?view=back` | Starts from `front`, `back`, `left`, `right` or `top`; otherwise the side that shows them best, counting harder-trained muscles for more |
 | `theme` | `?theme=dark` | `light` or `dark` for this visit, without changing the saved choice |
 | `embed` | `?embed=1` | Hides the title and counter, for use inside another app |
 
@@ -90,11 +91,8 @@ also checks HTTP compression variants used by static hosts.
 
 ## Movement guides and surface detail
 
-Supported muscle details include **Movement guide** diagrams, explicitly labelled
-Schematic. They illustrate one action of the muscle without deforming the atlas
-meshes. Play/Pause controls the diagram; reduced-motion preferences use static start
-and end positions instead. Closing details or starting a quiz stops the diagram.
-The compact mobile card has a Movement shortcut when a guide is available.
+**Movement**, in a muscle's details, bends the anatomy at the joint: bone, muscle,
+tendon and outline together. See [Movement and exercises](#movement-and-exercises).
 
 Selected atlas muscles use subtle procedural fascicle shading, approximately aligned
 to their attachment direction. Screen-space filtering suppresses unresolved detail
@@ -117,8 +115,8 @@ can be selected directly.
 On phones, swipe the summary card or bottom handle upward to open full details.
 The card still dismisses downward, and the expanded panel scrolls normally.
 
-`npm run test:movement` verifies action mappings, play/pause, replay, reduced motion, the
-mobile shortcut and the tissue shader.
+`npm run test:movement` verifies that each kind of movement moves the body, playback,
+reduced motion, tapping a limb where it has moved to, exercises and the phone shortcuts.
 
 ## Geometry and rendering
 
@@ -192,11 +190,23 @@ controls and one another, and are limited to six on desktop or three on phones.
 They are suppressed during quizzes. `npm run test:guided-labels` verifies both
 viewport sizes, reverse steps, restoration, label selection and quiz suppression.
 
-## Exploring movement
+## Movement and exercises
 
-Movement guides now include a highlighted joint, a direction arrow, a stationary
-and moving-part legend, a muscle-role explanation and an everyday example. Use
-**Drag to explore** to scrub the diagram, or jump to the start and finish.
-Comparison poses remain visible below the controls. Playback moves once to the
-finish, supports pause/resume and replay, and honours reduced motion with static
-pose changes. These remain simplified schematics; the 3D anatomy mesh is not rigged.
+Play a movement, or drag its slider, and the limb turns at joint centres measured
+from the bones. While it plays, the guide says when the muscle is shortening and
+when it lengthens to control the return. Reduced motion jumps between the start
+and the finish instead. Closing the sheet, choosing another muscle, Full body or
+a quiz returns the body to rest.
+
+`src/motion/bend.js` does the bending in the vertex shader: each vertex carries a
+weight per joint and turns by that share of the angle, which keeps a bent limb at
+its full thickness. `src/motion/rig.js` holds the joints, the weights and the
+movements. The bending is illustrative. The shoulder blade stays still, so the arm
+stops at shoulder height, and a contracting belly swells by a fixed small amount.
+
+`src/exercises.js` is the exercise catalogue. `npm run test:exercises` checks that
+every entry is complete, names real muscles and movements, and that every structure
+has either an exercise or a reason it has none. It is general guidance, not medical
+advice.
+
+Plans and open ideas are in [docs/ideas.md](docs/ideas.md).

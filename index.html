@@ -206,7 +206,7 @@
     display:flex;align-items:center;gap:9px;width:100%;text-align:left;
     padding:7px 9px;border-radius:6px;
   }
-  .result:hover{background:var(--hover);}
+  .result:hover,.result[aria-selected="true"]{background:var(--hover);}
   .result .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
   .result .r-name{flex:1;font-size:0.8438rem;}
   .result .r-region{font-size:0.6875rem;color:var(--text-3);}
@@ -402,7 +402,7 @@
   /* Opened inside another app (?embed=1): the title and counter give way to the model. */
   [data-embed="1"] #masthead, [data-embed="1"] #stats{display:none;}
 </style>
-<link rel="stylesheet" href="./src/interface.css?v=hig-3">
+<link rel="stylesheet" href="./src/interface.css?v=motion-1">
 </head>
 <body>
 
@@ -426,6 +426,10 @@
       <span class="sep"></span>
       <button id="cuff-view" aria-pressed="false" title="Preset: peel to the deep layer and frame the rotator cuff"><svg class="preset-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6"/></svg>Rotator cuff</button>
       <button id="reset" title="Restore all muscles and return to the full body">Full body</button>
+    </div>
+
+    <div id="heat-legend" role="img" aria-label="Colour key: pale amber muscles were trained least, red muscles most" hidden>
+      <strong>Trained</strong><span class="heat-scale" aria-hidden="true"></span><span class="heat-ends" aria-hidden="true"><span>Least</span><span>Most</span></span>
     </div>
 
     <div class="stage-actions">
@@ -459,8 +463,9 @@
       <h2>Find a muscle</h2>
       <div class="search-wrap">
         <input id="search" type="text" autocomplete="off" spellcheck="false"
-               aria-label="Find a muscle" placeholder="Try shoulder, calf, or a muscle name&hellip;">
-        <div id="results" hidden></div>
+               aria-label="Find a muscle" placeholder="Try lats, shoulder or soleus&hellip;"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results">
+        <div id="results" role="listbox" aria-label="Matching muscles" hidden></div>
       </div>
     </div>
 
@@ -549,26 +554,28 @@
           <span class="badge" id="d-side"></span>
         </div>
         <div class="field"><label>Action</label><p id="d-function"></p></div>
+        <section id="motion-pane" hidden data-playing="false" aria-labelledby="motion-title">
+          <h4 class="pane-label">Movement</h4>
+          <p id="motion-title"></p>
+          <p id="motion-role"></p>
+          <button id="motion-play" aria-pressed="false">Play the movement</button>
+          <input id="motion-progress" type="range" min="0" max="100" value="0" step="1" aria-label="Position in the movement">
+          <div class="motion-ends" aria-hidden="true"><span id="motion-from"></span><span id="motion-to"></span></div>
+          <p id="motion-phase"></p>
+          <p class="motion-everyday"><strong>Everyday example:</strong> <span id="motion-everyday"></span></p>
+        </section>
         <div class="field"><label>Origin</label><p id="d-origin"></p></div>
         <div class="field"><label>Insertion</label><p id="d-insertion"></p></div>
         <div class="field"><label>Nerve supply</label><p id="d-nerve"></p></div>
-        <section id="motion-pane" hidden data-playing="false" aria-label="Movement guide">
-          <div class="motion-heading"><h4>Movement guide</h4><span>Schematic</span></div>
-          <p id="motion-caption"></p>
-          <p id="motion-role"></p>
-          <div id="motion-drawing"></div>
-          <div class="motion-legend"><span id="motion-fixed-label"></span><span id="motion-moving-label"></span></div>
-          <label for="motion-progress" class="motion-slider-label">Drag to explore <output id="motion-position" for="motion-progress" aria-live="off">Start position</output></label>
-          <input id="motion-progress" type="range" min="0" max="100" value="0" step="1" aria-label="Movement progress">
-          <div class="motion-pose-buttons"><button id="motion-start">Go to start</button><button id="motion-end">Go to finish</button></div>
-          <p id="motion-poses"></p>
-          <button id="motion-play" aria-pressed="false">Play movement</button>
-          <div id="motion-snapshots" aria-label="Start and finish poses"></div>
-          <p class="motion-example">Try picturing this: <span id="motion-example"></span></p>
-        </section>
         <div class="field clinical" id="d-clinical-row" hidden>
           <label>Clinical note</label><p id="d-clinical"></p>
         </div>
+        <section id="exercise-pane" aria-labelledby="exercise-title">
+          <h4 class="pane-label" id="exercise-title">Exercises that build it</h4>
+          <p id="exercise-note" hidden></p>
+          <div id="exercise-list"></div>
+          <p id="exercise-advice">Start light. Two or three sets of 8 to 15 slow repetitions suits most people. Stop if a movement hurts, and ask a professional first if you’re injured.</p>
+        </section>
       </div>
     </div>
 
@@ -599,7 +606,7 @@
     <p class="peek-region" id="peek-region"></p>
     <p class="peek-fn" id="peek-fn"></p>
   </div>
-  <div class="peek-actions"><button id="peek-more" aria-label="Open complete muscle details">Muscle details &rarr;</button><button id="peek-hide">Hide muscle</button><button id="peek-motion" hidden>Movement ↗</button></div>
+  <div class="peek-actions"><button id="peek-more" aria-label="Details: open the full muscle card">Details</button><button id="peek-motion" hidden>Movement</button><button id="peek-exercises">Exercises</button><button id="peek-hide" aria-label="Hide this muscle">Hide</button></div>
 </div>
 
 <section id="quiz-card" hidden aria-label="Anatomy quiz">
@@ -635,7 +642,7 @@
   <button id="load-retry" hidden>Try again</button>
 </div>
 
-<script type="module" src="./src/app.js?v=soft-dim-1"></script>
+<script type="module" src="./src/app.js?v=motion-1-soft-dim-1"></script>
 <noscript>
   <p style="padding:24px;color:var(--text-2)">This anatomy explorer renders in 3D and needs JavaScript enabled.</p>
 </noscript>

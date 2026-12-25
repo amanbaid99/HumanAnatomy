@@ -16,19 +16,22 @@ import {
 } from '../vendor/three.module.min.js';
 
 import { STUDIES } from './studies.js?v=guided-labels-1';
-import { createModelLabels } from './model-labels.js?v=guided-labels-1';
+import { createModelLabels } from './model-labels.js?v=learn-1';
+import { searchMuscles } from './search.js';
+import { createRig, MOVEMENTS } from './motion/rig.js?v=motion-1';
+import { exercisesFor } from './exercises.js';
+import { seenFrom } from './anatomy/sides.js';
 import { createQuizRounds } from './quiz.js';
-import { createMovementController } from './movement.js?v=movement-explainer-1';
+import { createMovementController } from './movement.js?v=motion-1';
 
 import { OrbitControls } from './controls.js?v=study-views-1';
-import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=guided-labels-1';
-import { loadAtlas } from './anatomy/atlas.js?v=guided-labels-1';
+import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=motion-1';
+import { loadAtlas } from './anatomy/atlas.js?v=motion-1';
 import { abdominalCutaway } from './anatomy/cutaway.js?v=guided-labels-1';
-import { bakeOcclusion } from './geometry/occlusion.js';
+import { bakeOcclusion } from './geometry/occlusion.js?v=motion-1';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
-const movement = createMovementController();
 
 // ---------------------------------------------------------------- scene ----
 
@@ -183,7 +186,8 @@ function contactShadow() {
   mesh.position.y = 0.002;
   return mesh;
 }
-scene.add(contactShadow());
+const floor = contactShadow();
+scene.add(floor);
 
 // ------------------------------------------------------------- anatomy ----
 
@@ -231,6 +235,7 @@ function setSkeletonFilter(re, side) {
 }
 
 const byId = new Map(records.map((r) => [r.uid, r]));
+const rig = createRig({ records, skeleton });
 
 /**
  * Bake occlusion once, per depth. A deep muscle is shaded by bone and the deep
@@ -319,6 +324,113 @@ function showAttachments(rec) {
   markers.visible = true;
 }
 
+// Spheres fixed in the world swell with the zoom until they hide a small muscle,
+// so each is held to this radius on screen.
+const MARKER_RADIUS = 0.0105;
+const MARKER_PX = 7;
+// Room a label needs, in pixels, for keeping it off the interface.
+const LABEL_BOX = { width: 104, height: 26, gap: 12 };
+
+/** Where a label can sit around its marker, as a box offset and a CSS transform. */
+const LABEL_SPOTS = {
+  right: { x: LABEL_BOX.gap, y: -LABEL_BOX.height / 2, css: `translate(${LABEL_BOX.gap}px,-50%)` },
+  left: { x: -LABEL_BOX.gap - LABEL_BOX.width, y: -LABEL_BOX.height / 2, css: `translate(calc(-100% - ${LABEL_BOX.gap}px),-50%)` },
+  above: { x: -LABEL_BOX.width / 2, y: -LABEL_BOX.gap - LABEL_BOX.height, css: `translate(-50%,calc(-100% - ${LABEL_BOX.gap}px))` },
+  below: { x: -LABEL_BOX.width / 2, y: LABEL_BOX.gap, css: `translate(-50%,${LABEL_BOX.gap}px)` },
+};
+
+// How far a working muscle's belly swells, in metres. Illustrative.
+const SWELL = 0.0035;
+
+/** Plays a muscle's movement on the body; see motion/rig.js. */
+const movement = createMovementController({
+  rig,
+  onEngage({ look, floor: standing = true }, side) {
+    const out = side === 'left' ? -1 : 1;
+    const vertical = (camera.fov * Math.PI) / 360;
+    const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+    const radius = (look.tall / 2 / Math.tan(Math.min(vertical, horizontal))) * 1.06;
+    controls.flyTo(new Vector3(look.at[0] * out, look.at[1], look.at[2]), radius, look.round * out, 1.4);
+    markView(null);
+    floor.visible = standing;
+    tooltip.hidden = true;
+  },
+  onPose(t) {
+    const rec = state.selected;
+    if (!rec) return;
+    rig.follow(rec, rec.originPoint, originDot.position);
+    rig.follow(rec, rec.insertionPoint, insertionDot.position);
+    pullGeometry.setFromPoints([originDot.position, insertionDot.position]);
+    pullLine.computeLineDistances();
+    const { swell } = rec.mesh.material.userData;
+    if (swell) swell.value = SWELL * t;
+    renderDirty = true;
+  },
+  onRelease() {
+    floor.visible = true;
+    records.forEach((r) => { if (r.mesh.material.userData.swell) r.mesh.material.userData.swell.value = 0; });
+    if (state.selected && markers.visible) showAttachments(state.selected);
+    renderDirty = true;
+  },
+  onChange() {
+    $$('.exercise-watch').forEach((b) => {
+      const on = b.dataset.playing === 'true' && movement.playing === b.dataset.movement;
+      if (!on) b.dataset.playing = 'false';
+      b.textContent = on ? 'Pause' : `Watch ${MOVEMENTS[b.dataset.movement].title.toLowerCase()}`;
+      b.setAttribute('aria-pressed', String(on));
+    });
+  },
+});
+
+/** Exercises for a muscle: the ones chosen for it, then ones that help. */
+function showExercises(rec) {
+  const { note, main, also } = exercisesFor(rec.id);
+  const noteLine = $('#exercise-note');
+  noteLine.textContent = note;
+  noteLine.hidden = !note;
+  const list = $('#exercise-list');
+  list.replaceChildren();
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const group = (title, exercises) => {
+    if (!exercises.length) return;
+    if (title) list.append(el('h5', '', title));
+    for (const exercise of exercises) {
+      const item = el('details', 'exercise');
+      const summary = el('summary');
+      summary.append(el('span', 'exercise-name', exercise.name), el('span', 'exercise-kit', exercise.kit));
+      const steps = el('ol');
+      exercise.steps.forEach((step) => steps.append(el('li', '', step)));
+      const watch = el('p', 'exercise-avoid');
+      watch.append(el('strong', '', 'Avoid: '), exercise.watch.charAt(0).toLowerCase() + exercise.watch.slice(1));
+      item.append(summary, steps, watch);
+      if (exercise.movement && rec.side) {
+        const button = el('button', 'exercise-watch', `Watch ${MOVEMENTS[exercise.movement].title.toLowerCase()}`);
+        button.type = 'button';
+        button.dataset.movement = exercise.movement;
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => {
+          const start = button.dataset.playing !== 'true';
+          $$('.exercise-watch').forEach((b) => { b.dataset.playing = 'false'; });
+          button.dataset.playing = String(start);
+          // A second exercise can share a movement that is already playing.
+          if (start === (movement.playing !== exercise.movement)) movement.demonstrate(exercise.movement);
+          else movement.refresh();
+        });
+        item.append(button);
+      }
+      list.append(item);
+    }
+  };
+  group('', main);
+  group(main.length ? 'Also works it' : '', also);
+  $('#exercise-advice').hidden = !main.length && !also.length;
+}
+
 /** Keep the two floating labels pinned to their markers. */
 const labelOrigin = $('#label-origin');
 const labelInsertion = $('#label-insertion');
@@ -334,20 +446,37 @@ function positionLabels() {
   const blocked = ['#masthead', '.stage-actions', '#study-guide', '#peek', '#panel', '#view-dock', '#pick-choices']
     .map((selector) => $(selector)).filter((element) => !element.hidden)
     .map((element) => element.getBoundingClientRect()).filter((box) => box.width && box.height);
-  [[originDot, labelOrigin], [insertionDot, labelInsertion]].forEach(([m, el]) => {
+  const pixel = 2 * Math.tan((camera.fov * Math.PI) / 360) / rect.height;
+  const at = [originDot, insertionDot].map((m) => {
+    m.scale.setScalar(Math.min(1, MARKER_PX * pixel * camera.position.distanceTo(m.position) / MARKER_RADIUS));
+    _proj.copy(m.position).project(camera);
+    return { x: rect.left + (_proj.x * .5 + .5) * rect.width, y: rect.top + (-_proj.y * .5 + .5) * rect.height };
+  });
+  [[originDot, labelOrigin], [insertionDot, labelInsertion]].forEach(([m, el], end) => {
     _proj.copy(m.position).project(camera);
     // Behind the camera, or off screen: hide rather than pinning to an edge.
     if (_proj.z > 1 || Math.abs(_proj.x) > (isNarrow() ? .98 : 1.15) || Math.abs(_proj.y) > (isNarrow() ? .98 : 1.15)) {
       el.hidden = true;
       return;
     }
-    const x = rect.left + (_proj.x * .5 + .5) * rect.width;
-    const y = rect.top + (-_proj.y * .5 + .5) * rect.height;
-    if (blocked.some((box) => x + 100 > box.left && x < box.right && y + 12 > box.top && y - 12 < box.bottom)) {
+    // The muscle lies between the two markers, so each label sits on the far
+    // side of its own marker from the other one, and only moves if that is taken.
+    const { x, y } = at[end];
+    const dx = x - at[1 - end].x, dy = y - at[1 - end].y;
+    const across = dx >= 0 ? 'right' : 'left', along = dy >= 0 ? 'below' : 'above';
+    const order = Math.abs(dx) > Math.abs(dy) ? [across, along] : [along, across];
+    const spot = [...order, 'right', 'left'].map((name) => LABEL_SPOTS[name]).find((place) => {
+      const left = x + place.x, top = y + place.y;
+      const right = left + LABEL_BOX.width, bottom = top + LABEL_BOX.height;
+      return left >= rect.left && right <= rect.right && top >= rect.top && bottom <= rect.bottom
+        && !blocked.some((box) => right > box.left && left < box.right && bottom > box.top && top < box.bottom);
+    });
+    if (!spot) {
       el.hidden = true;
       return;
     }
     el.hidden = false;
+    el.style.transform = spot.css;
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
   });
@@ -358,6 +487,7 @@ function positionLabels() {
 let quiz = null;
 let activeStudy = null;
 let studyStep = 0;
+const isDissection = () => !!activeStudy && !!STUDIES[activeStudy].dissection;
 
 const state = {
   hiddenMuscles: new Set(),
@@ -396,6 +526,10 @@ function applyVisibility() {
   // With something selected, everything else drops back so the picked muscle
   // is readable even when it sits under three other layers.
   const focusing = state.focus && !!state.selected;
+  // A dissection is about the layers around the muscle, so they step back only
+  // part of the way, and nothing is drawn through what still covers it.
+  const dissecting = isDissection();
+  const recede = dissecting ? 0.36 : 0.56;
   // A link that names muscles drops everything else back the same way.
   const marking = !quiz && !state.skeletonFilter && !focusing && state.marked.size > 0;
   // ?dim=soft holds while a named muscle is selected too, so opening its card
@@ -429,28 +563,30 @@ function applyVisibility() {
     // Dimming darkens rather than fades. Fading 180 overlapping surfaces just
     // stacks their alpha back up to opaque, and looks like fog.
     if (soft && !state.marked.has(rec.id) && !isSelected) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(SOFT_TINT, SOFT_MIX);
-    else if (focusing && !isSelected) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(GHOST_TINT, 0.56);
+    else if (focusing && !isSelected) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(GHOST_TINT, recede);
     else if (marking && !state.marked.has(rec.id)) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(GHOST_TINT, 0.86);
     else if (marking) mat.color.copy(_tint.setHex(rec.baseColor)).lerp(heatColor(state.heat.get(rec.id) ?? 1), 0.85);
     else mat.color.setHex(rec.baseColor);
 
     // The selection is drawn again in the overlay pass, on top of everything.
-    if (isSelected) rec.mesh.layers.enable(OVERLAY);
+    if (isSelected && !dissecting) rec.mesh.layers.enable(OVERLAY);
     else rec.mesh.layers.disable(OVERLAY);
   });
 
   // The skeleton stays as orientation, but recedes.
-  boneMat.color.copy(_tint.setHex(BONE_BASE)).lerp(GHOST_TINT, focusing && !soft ? 0.42 : 0);
+  boneMat.color.copy(_tint.setHex(BONE_BASE)).lerp(GHOST_TINT, focusing && !soft ? recede * 0.75 : 0);
 
-  // Facial muscles recede with the rest when a link names muscles.
+  // The face is only there for reference, so it steps back with everything else
+  // instead of staying the reddest thing on screen.
   face.children.forEach((m) => {
     if (!m.isMesh || !m.material?.color) return;
     m.userData.baseColor ??= m.material.color.getHex();
-    m.material.color.copy(_tint.setHex(m.userData.baseColor)).lerp(soft ? SOFT_TINT : GHOST_TINT, soft ? SOFT_MIX : marking ? 0.86 : 0);
+    m.material.color.copy(_tint.setHex(m.userData.baseColor)).lerp(soft ? SOFT_TINT : GHOST_TINT, soft ? SOFT_MIX : marking ? 0.86 : focusing ? recede : 0);
   });
 
   head.visible = !state.skeletonFilter;
-  face.visible = state.layers[1] && !state.skeletonFilter;
+  face.visible = state.layers[1] && !state.skeletonFilter && state.groups.has('neck') && !(state.isolate && state.selected);
+  $('#heat-legend').hidden = !(marking && state.heat.size);
   skeleton.visible = state.skeleton;
   setSkeletonFilter(state.skeletonFilter, state.sideFilter);
   updateCounts();
@@ -509,7 +645,7 @@ function select(rec, fly = true) {
   $('#return-body').hidden = !rec && !activeStudy;
   $('#selection-status').textContent = rec ? quiz ? 'Quiz muscle highlighted. Rotate to inspect it.' : `${rec.name}${rec.sideLabel} selected.` : 'Selection cleared.';
   if (!rec) {
-    movement.stop();
+    movement.reset();
     $('#detail').hidden = true;
     $('#detail-empty').hidden = false;
     $('#peek').hidden = true;
@@ -568,7 +704,7 @@ function frame(rec) {
   // Swing to whichever side of the body the muscle is on. Anything close to
   // the midline is framed square, since there is no side to swing toward.
   const theta = Math.abs(centre.x) < 0.025 ? 0 : (centre.x > 0 ? 0.85 : -0.85);
-  const front = centre.z >= 0;
+  const front = seenFrom(rec.id, centre.z) === 'front';
   const target = centre.clone();
 
   controls.flyTo(target, radius, front ? theta : Math.PI - theta * 0.6, 1.42);
@@ -585,6 +721,7 @@ function revealDetail() {
 
 function showDetail(rec) {
   movement.update(rec);
+  showExercises(rec);
   $('#detail-empty').hidden = true;
   const d = $('#detail');
   d.hidden = false;
@@ -628,7 +765,7 @@ function hitAt(clientX, clientY) {
   for (const group of [face, head]) {
     if (group.visible) group.children.forEach((m) => { if (m.isMesh && m.visible) targets.push(m); });
   }
-  return raycaster.intersectObjects(targets, false)[0] || null;
+  return rig.whilePosed(() => raycaster.intersectObjects(targets, false)[0] || null);
 }
 
 function pick(clientX, clientY) {
@@ -709,7 +846,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (downAt) downAt.travelled = Math.max(downAt.travelled, Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y));
-  if (quiz || e.pointerType === 'touch' || downAt) { tooltip.hidden = true; return; }
+  if (quiz || e.pointerType === 'touch' || downAt || rig.active) { tooltip.hidden = true; return; }
   const rec = pick(e.clientX, e.clientY);
   if (rec !== state.hovered) {
     if (state.hovered && state.hovered !== state.selected) setHighlight(state.hovered, false);
@@ -838,7 +975,7 @@ function restoreFullBody({ fly = true } = {}) {
   $('#panel').classList.remove('open');
   $('#panel-toggle').setAttribute('aria-expanded', 'false');
   $('#search').value = '';
-  $('#results').hidden = true;
+  closeResults();
   setLayers([1, 2, 3]);
   setRegions('all');
   state.isolate = false;
@@ -922,7 +1059,7 @@ function runStudyStep() {
   state.skeletonFilter = study.bones;
   setLinkHighlights(false);
   state.skeleton = true; $('#toggle-skeleton').checked = true;
-  state.focus = !study.dissection;
+  state.focus = true;
   state.isolate = false; syncSelectMode();
   markView(null);
   state.xray = 1; $('#xray').value = 100; $('#xray-val').textContent = '100%';
@@ -1074,74 +1211,103 @@ $('#cuff-view').addEventListener('click', () => {
 // Search
 const searchInput = $('#search');
 const resultsBox = $('#results');
+let matches = [];
+let activeMatch = -1;
+
+function closeResults() {
+  resultsBox.hidden = true;
+  activeMatch = -1;
+  searchInput.setAttribute('aria-expanded', 'false');
+  searchInput.removeAttribute('aria-activedescendant');
+}
+
+/** Mark the result Enter will choose. */
+function setActiveMatch(index) {
+  activeMatch = index;
+  [...resultsBox.children].forEach((row, i) => row.setAttribute('aria-selected', String(i === index)));
+  const row = resultsBox.children[index];
+  searchInput.setAttribute('aria-activedescendant', row.id);
+  row.scrollIntoView({ block: 'nearest' });
+}
+
+function chooseMatch(rec) {
+  // Leaving a scoped study restores the full anatomical context, including
+  // bones, before the result is selected.
+  if (activeStudy || state.skeletonFilter) {
+    activeStudy = null;
+    $('#study-guide').hidden = true;
+    setLayers([1, 2, 3]); setRegions('all');
+    state.sideFilter = null; state.skeletonFilter = null;
+    setLinkHighlights(true);
+  }
+  // Make sure the muscle is actually showing before we fly to it.
+  if (!state.layers[rec.layer]) {
+    state.layers[rec.layer] = true;
+    $(`[data-layer="${rec.layer}"]`).checked = true;
+  }
+  if (!state.groups.has(rec.group)) {
+    state.groups.add(rec.group);
+    $(`[data-group="${rec.group}"]`).checked = true;
+  }
+  applyVisibility();
+  select(rec);
+  closeResults();
+  searchInput.value = rec.name;
+  // Out of the field, so a phone's keyboard closes and 1 / 2 / 3 peel again.
+  searchInput.blur();
+}
 
 function runSearch() {
-  const q = searchInput.value.trim().toLowerCase();
-  resultsBox.innerHTML = '';
-  if (q.length < 2) { resultsBox.hidden = true; return; }
-
-  // One row per muscle rather than one per side; picking a row selects the right side.
-  const seen = new Set();
-  const ranked = [];
-  for (const rec of records) {
-    if (seen.has(rec.id)) continue;
-    seen.add(rec.id);
-    const name = rec.name.toLowerCase();
-    const rank = name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2
-      : rec.region.toLowerCase().includes(q) ? 3 : rec.fn.toLowerCase().includes(q) ? 4 : Infinity;
-    if (Number.isFinite(rank)) ranked.push({ rec, rank });
-  }
-  // A muscle's name is a better match than a mention in another muscle's action.
-  const matches = ranked.sort((a, b) => a.rank - b.rank).slice(0, 10).map(({ rec }) => rec);
-
+  matches = searchMuscles(records, searchInput.value);
+  resultsBox.replaceChildren();
+  if (searchInput.value.trim().length < 2) { closeResults(); return; }
+  resultsBox.hidden = false;
+  searchInput.setAttribute('aria-expanded', 'true');
   if (!matches.length) {
-    resultsBox.hidden = false;
-    resultsBox.innerHTML = '<div class="no-hit">No muscle matches that</div>';
+    activeMatch = -1;
+    searchInput.removeAttribute('aria-activedescendant');
+    const none = document.createElement('div');
+    none.className = 'no-hit';
+    none.setAttribute('role', 'status');
+    none.textContent = `No muscle found for \u201c${searchInput.value.trim()}\u201d. Try a body part, like shoulder or calf.`;
+    resultsBox.append(none);
     return;
   }
-
-  resultsBox.hidden = false;
-  matches.forEach((rec) => {
+  matches.forEach((rec, i) => {
     const row = document.createElement('button');
+    row.type = 'button';
     row.className = 'result';
+    row.id = `result-${i}`;
+    row.tabIndex = -1;       // reached with the arrow keys, from the field
+    row.setAttribute('role', 'option');
     row.innerHTML = `<span class="dot" style="background:#${LAYERS[rec.layer].color.toString(16).padStart(6, '0')}"></span>
       <span class="r-name">${rec.name}</span><span class="r-region">${rec.region}</span>`;
-    row.addEventListener('click', () => {
-      // Leaving a scoped study restores the full anatomical context, including
-      // bones, before the result is selected.
-      if (activeStudy || state.skeletonFilter) {
-        activeStudy = null;
-        $('#study-guide').hidden = true;
-        setLayers([1, 2, 3]); setRegions('all');
-        state.sideFilter = null; state.skeletonFilter = null;
-        setLinkHighlights(true);
-      }
-      // Make sure the muscle is actually showing before we fly to it.
-      if (!state.layers[rec.layer]) {
-        state.layers[rec.layer] = true;
-        $(`[data-layer="${rec.layer}"]`).checked = true;
-      }
-      if (!state.groups.has(rec.group)) {
-        state.groups.add(rec.group);
-        $(`[data-group="${rec.group}"]`).checked = true;
-      }
-      applyVisibility();
-      select(rec);
-      resultsBox.hidden = true;
-      searchInput.value = rec.name;
-    });
-    resultsBox.appendChild(row);
+    row.addEventListener('click', () => chooseMatch(rec));
+    resultsBox.append(row);
   });
+  setActiveMatch(0);
 }
+// Keep the caret in the field while a result is pressed.
+resultsBox.addEventListener('mousedown', (e) => e.preventDefault());
 searchInput.addEventListener('input', runSearch);
-searchInput.addEventListener('focus', runSearch);
+searchInput.addEventListener('focus', () => { searchInput.select(); runSearch(); });
+searchInput.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
+  if (e.key === 'Tab') { closeResults(); return; }
+  if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+  if (resultsBox.hidden) runSearch();
+  if (!matches.length) return;
+  e.preventDefault();
+  if (e.key === 'Enter') { chooseMatch(matches[Math.max(0, activeMatch)]); return; }
+  setActiveMatch((activeMatch + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+});
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('.search-wrap')) resultsBox.hidden = true;
+  if (!e.target.closest('.search-wrap')) closeResults();
 });
 
 // Panel toggle on small screens
 function togglePanel() {
-  movement.stop();
+  movement.reset();
   if (quiz) restoreFullBody({ fly: false });
   const open = $('#panel').classList.toggle('open');
   $('#panel-toggle').setAttribute('aria-expanded', String(open));
@@ -1249,14 +1415,19 @@ $('#peek-close').addEventListener('click', () => select(null));
   peek.addEventListener('pointerup', release);
   peek.addEventListener('pointercancel', () => { startY = null; dragging = false; reset(false); });
 })();
-function openMuscleDetails(showMovement = false) {
+function openMuscleDetails(part = null) {
   $('#peek').hidden = true;
   $('#panel').classList.add('open');
   $('#panel-toggle').setAttribute('aria-expanded', 'true');
-  requestAnimationFrame(() => showMovement ? movement.reveal() : revealDetail());
+  requestAnimationFrame(() => {
+    if (part === 'movement') { movement.reveal(); movement.play(); }
+    else if (part === 'exercises') $('#exercise-pane').scrollIntoView({ block: 'start' });
+    else revealDetail();
+  });
 }
 $('#peek-more').addEventListener('click', () => openMuscleDetails());
-$('#peek-motion').addEventListener('click', () => openMuscleDetails(true));
+$('#peek-motion').addEventListener('click', () => openMuscleDetails('movement'));
+$('#peek-exercises').addEventListener('click', () => openMuscleDetails('exercises'));
 
 // Keyboard
 window.addEventListener('keydown', (e) => {
@@ -1269,7 +1440,7 @@ window.addEventListener('keydown', (e) => {
   const el = e.target;
   const typing = el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'range';
   if (typing) {
-    if (e.key === 'Escape') { searchInput.blur(); resultsBox.hidden = true; }
+    if (e.key === 'Escape') { searchInput.blur(); closeResults(); }
     return;
   }
   if (e.key === 'Escape') {
@@ -1306,6 +1477,8 @@ function updateSceneLayout() {
   let top = actions.bottom - wrap.getBoundingClientRect().top + 10;
   wrap.style.setProperty('--guide-top', `${Math.round(top)}px`);
   if (!guide.hidden && !panelOpen && !landscape) top += guide.offsetHeight + 10;
+  // The open sheet hides the buttons, so the model can have their row.
+  if (panelOpen && !landscape) top = Math.max(8, $('#masthead').getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 6);
   const footer = $('#panel-toggle').offsetHeight || 52;
   const peek = $('#peek');
   const bottom = panelOpen ? $('#panel').offsetHeight + 8
@@ -1356,7 +1529,7 @@ function animate() {
   // Labels also follow moving sheets even when the 3D scene is idle.
   camera.updateMatrixWorld();
   positionLabels();
-  modelLabels.update({ enabled: $('#toggle-labels').checked && !quiz, selected: state.selected });
+  modelLabels.update({ enabled: $('#toggle-labels').checked && !quiz && !rig.active, selected: state.selected });
   // Static anatomy needs no repeated GPU work while idle. This also keeps
   // the mobile sheet responsive on devices with a slower graphics processor.
   if (!renderDirty && !moving) return;
@@ -1367,7 +1540,7 @@ function animate() {
   camera.layers.set(0);
   renderer.render(scene, camera);
 
-  if (state.focus && state.selected) {
+  if (state.focus && state.selected && !isDissection()) {
     // A scene background that is a Color forces a clear inside render(),
     // regardless of autoClear, which would wipe the pass above. Detaching it
     // for the overlay pass is what keeps the first image on screen.
@@ -1456,10 +1629,15 @@ if (params.get('embed') === '1') document.documentElement.dataset.embed = '1';
 
 if (state.marked.size) {
   records.filter((r) => state.marked.has(r.id)).forEach((r) => setHighlight(r, true, true));
-  // Face the side most of the named muscles are on, unless the link says.
-  const marked = records.filter((r) => state.marked.has(r.id));
-  const back = marked.filter((r) => { r.mesh.geometry.computeBoundingSphere(); return r.mesh.geometry.boundingSphere.center.z < 0; }).length;
-  const view = params.get('view') || (back > marked.length / 2 ? 'back' : 'front');
+  // Face the side that shows the most, unless the link says. A muscle trained
+  // hard counts for more than one barely used, and the first one named settles a tie.
+  let lean = 0;
+  records.filter((r) => state.marked.has(r.id)).forEach((r) => {
+    r.mesh.geometry.computeBoundingSphere();
+    const weight = (state.heat.get(r.id) ?? 1) + (r.id === linked[0] ? 0.1 : 0);
+    lean += seenFrom(r.id, r.mesh.geometry.boundingSphere.center.z) === 'front' ? weight : -weight;
+  });
+  const view = params.get('view') || (lean < 0 ? 'back' : 'front');
   const [theta, phi] = VIEWS[view] || VIEWS.front;
   controls.flyTo(new Vector3(0, 0.94, 0), HOME.radius, theta, phi);
   const main = records.find((r) => r.id === linked[0]);

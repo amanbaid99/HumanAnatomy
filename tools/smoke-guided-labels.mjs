@@ -18,6 +18,7 @@ try {
    await page.click('#study-next');
    check((await page.textContent('#study-muscle'))===names[1],'deeper muscle selected');
    check((await page.textContent('#hidden-count'))==='1','one muscle removed');
+   check(await page.locator('#mode-dim').isChecked(),'the muscle being taught stands out from the layers around it');
    check((await page.textContent('#hidden-muscle-list')).includes(names[0]+' (right)'),'only right side peeled');
    await page.click('#study-prev'); check((await page.textContent('#hidden-count'))==='0','previous replaces the removed layer');
    await page.click('#study-next');await page.click('#study-next');

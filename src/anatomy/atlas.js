@@ -1,6 +1,6 @@
 /** Z-Anatomy / BodyParts3D meshes. See assets/anatomy/NOTICE.md. */
 import { BufferGeometry, BufferAttribute, Group, Mesh, MeshStandardMaterial } from '../../vendor/three.module.min.js';
-import { applyOcclusionToMaterial } from '../geometry/occlusion.js';
+import { applyOcclusionToMaterial } from '../geometry/occlusion.js?v=motion-1';
 
 async function downloadModel(response, onProgress) {
   if (!response.ok) throw new Error('The anatomical model could not be downloaded. Please reload.');
@@ -43,7 +43,7 @@ export async function loadAtlas({ onProgress = () => {} } = {}) {
   const head = new Group();
   const face = new Group();
   const boneMaterial = new MeshStandardMaterial({ color: 0xd7cbb4, roughness: .86 });
-  boneMaterial.onBeforeCompile = applyOcclusionToMaterial;
+  boneMaterial.onBeforeCompile = (shader) => applyOcclusionToMaterial(shader);
   const headBones = /frontal|parietal|temporal|occipital|sphenoid|ethmoid|zygomatic|maxilla|mandible|nasal|lacrimal|vomer|palatine|concha|tooth/i;
   for (const entry of manifest) {
     const geometry = new BufferGeometry();
@@ -72,7 +72,7 @@ export async function loadAtlas({ onProgress = () => {} } = {}) {
     if (entry.kind === 'muscle') { muscles.set(entry.name, geometry); continue; }
     const pale = /aponeurosis|sclera/i.test(entry.name);
     const material = entry.kind === 'bone' ? boneMaterial : new MeshStandardMaterial({ color: pale ? 0xcbbda5 : 0x9f5148, roughness: .85 });
-    if (entry.kind !== 'bone') material.onBeforeCompile = applyOcclusionToMaterial;
+    if (entry.kind !== 'bone') material.onBeforeCompile = (shader) => applyOcclusionToMaterial(shader);
     const mesh = new Mesh(geometry, material);
     mesh.name = entry.name.toLowerCase().replaceAll(' ', '-');
     if (entry.kind === 'face') face.add(mesh);

@@ -146,6 +146,41 @@ check('system keeps following the device afterwards', await theme() === 'dark');
 check('every reset control has the same name', await page.evaluate(() =>
   ['#reset', '#return-body', '#detail-full-body'].every((s) => document.querySelector(s).textContent.replace('\u2190', '').trim() === 'Full body')));
 
+// 14. search understands everyday names, and works from the keyboard
+await page.click('#reset');
+const found = async (q) => { await page.fill('#search', q); return page.locator('#results .r-name').allTextContents(); };
+check('"lats" finds one muscle', (await found('lats')).join() === 'Latissimus dorsi');
+check('"quads" finds the four quadriceps', (await found('quads')).length === 4);
+check('"calves" finds the calf', (await found('calves')).includes('Soleus'));
+await found('xyz');
+check('a miss suggests what to try', (await page.textContent('#results')).includes('Try a body part'));
+await page.fill('#search', 'biceps');
+const second = await page.locator('#results .r-name').nth(1).textContent();
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+check('arrow keys and Enter choose a result', (await page.textContent('#d-name')) === second, await page.textContent('#d-name'));
+await page.keyboard.press('Escape');
+
+// 15. the face is only a reference: it goes when its region does
+await page.click('#reset');
+await page.waitForTimeout(1500);
+const redAbove = async () => {
+  const png = await page.locator('#scene canvas').screenshot();
+  return page.evaluate(async (b64) => {
+    const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = Math.round(img.height * 0.2);
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 90 && d[i] > d[i + 1] * 1.7) n++;
+    return n;
+  }, png.toString('base64'));
+};
+const faceRed = await redAbove();
+await page.click('#regions-none');
+await page.locator('.chip', { hasText: 'Lower leg' }).click();
+await page.waitForTimeout(400);
+check('showing only the lower leg leaves no red face', faceRed > 500 && await redAbove() < 20, `before ${faceRed}, after ${await redAbove()}`);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (errors.length) { console.log('\nconsole errors:'); errors.forEach((e) => console.log(' ', e)); }
 await browser.close();

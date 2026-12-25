@@ -15,6 +15,7 @@
  * superficial layer away what is underneath is not still wearing its shadow.
  */
 
+import { applyBend } from '../motion/bend.js?v=motion-1';
 import { Vector3, BufferAttribute } from '../../vendor/three.module.min.js';
 
 const CELL = 0.012;      // metres per voxel, about a fingertip
@@ -181,7 +182,8 @@ export function bakeOcclusion(targets, blockers, bounds) {
  * Inject the baked term into a MeshStandardMaterial. Applied to indirect light
  * only, the way real occlusion behaves, so direct highlights stay crisp.
  */
-export function applyOcclusionToMaterial(shader) {
+export function applyOcclusionToMaterial(shader, swell = null) {
+  applyBend(shader, swell);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
       attribute float ao;
