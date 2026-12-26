@@ -18,17 +18,17 @@ import {
 import { STUDIES } from './studies.js?v=guided-labels-1';
 import { createModelLabels } from './model-labels.js?v=learn-1';
 import { searchMuscles } from './search.js';
-import { createRig, MOVEMENTS } from './motion/rig.js?v=motion-1';
-import { exercisesFor } from './exercises.js';
+import { createRig, MOVEMENTS } from './motion/rig.js?v=motion-2';
+import { exercisesFor } from './exercises.js?v=motion-2';
 import { seenFrom } from './anatomy/sides.js';
 import { createQuizRounds } from './quiz.js';
-import { createMovementController } from './movement.js?v=motion-1';
+import { createMovementController } from './movement.js?v=motion-2';
 
 import { OrbitControls } from './controls.js?v=study-views-1';
-import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=motion-1';
-import { loadAtlas } from './anatomy/atlas.js?v=motion-1';
+import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=motion-2';
+import { loadAtlas } from './anatomy/atlas.js?v=motion-2';
 import { abdominalCutaway } from './anatomy/cutaway.js?v=guided-labels-1';
-import { bakeOcclusion } from './geometry/occlusion.js?v=motion-1';
+import { bakeOcclusion } from './geometry/occlusion.js?v=motion-2';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -235,7 +235,7 @@ function setSkeletonFilter(re, side) {
 }
 
 const byId = new Map(records.map((r) => [r.uid, r]));
-const rig = createRig({ records, skeleton });
+const rig = createRig({ records, skeleton, head, face });
 
 /**
  * Bake occlusion once, per depth. A deep muscle is shaded by bone and the deep

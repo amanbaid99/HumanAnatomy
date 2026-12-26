@@ -4,10 +4,11 @@
  * Joint centres and axes were measured from the bones in the model (the hip and
  * shoulder by fitting a sphere to the ball of the joint). They are for the right
  * side, in metres, with x to the body's right, y up and z forward; the left side
- * is their mirror image.
+ * is their mirror image. The spine and neck sit on the midline and move both
+ * sides at once.
  */
 import { BufferAttribute, Vector3 } from '../../vendor/three.module.min.js';
-import { BEND, bendVector } from './bend.js?v=motion-1';
+import { BEND, bendVector } from './bend.js?v=motion-2';
 
 const HAND = /hand|scaphoid|lunate|triquetr|pisiform|trapezi|trapezoid|capitate|hamate/;
 const FOOT = /foot|talus|calcaneus|navicular|cuneiform|cuboid/;
@@ -26,6 +27,15 @@ const WRIST = [0.2680, 0.8820, 0.0160];
 const HIP = [0.0859, 0.8852, -0.0051];
 const KNEE = [0.0765, 0.4660, -0.0300];
 const ANKLE = [0.0785, 0.0660, -0.0420];
+// Where the collarbone meets the breastbone: the shoulder blade and arm turn about it.
+const STERNOCLAVICULAR = [0.0171, 1.4409, 0.0358];
+// The front of the disc between the fourth and fifth lumbar vertebrae, and the
+// body of the seventh neck vertebra.
+const LUMBAR = [0, 1.02, 0.005];
+const NECK = [0, 1.49, -0.02];
+
+const ARM_BONE = (n) => /^(humerus|radius|ulna)/.test(n) || HAND.test(n);
+const PELVIS_AND_LEGS = (n) => /^(hip-bone|sacrum|coccyx|femur|patella|tibia|fibula)/.test(n) || FOOT.test(n);
 
 const ARM = { of: ['arm', 'forearm'] };
 const LEG = { of: ['lowerleg'] };
@@ -40,6 +50,11 @@ const FOOT_MUSCLES = ['extensor-digitorum-brevis', 'abductor-hallucis'];
  * limb, and a pair of distances says where along it a muscle starts and
  * finishes going with the moving part. Muscles fanned across the trunk go by
  * how near they are to the bone they pull on instead.
+ *
+ * A `whole` joint is on the midline. The spine has no single hinge, so the turn
+ * is shared out up its length: the lowest part barely moves and everything
+ * above the top of the range goes all the way. `bones` is told whether a part
+ * belongs to the skull or the face, which always go with the head.
  */
 const JOINTS = {
   elbow: {
@@ -99,11 +114,55 @@ const JOINTS = {
       : LEG.of.includes(m.group) ? smooth(-0.04, 0.03, s)
       : m.group === 'thigh' || m.id === 'iliotibial-band' ? smooth(-0.035, 0.035, s) : 0),
   },
+  // The arm hangs from the shoulder blade, so it goes too. The muscles that hold
+  // the blade to the spine stretch across the gap, by how far out they reach.
+  girdle: {
+    pivot: STERNOCLAVICULAR, along: [1, 0, 0],
+    bones: (n) => (/^(clavicle|scapula)/.test(n) || ARM_BONE(n) ? 1 : 0),
+    muscle: (m, s, p) => {
+      if (['arm', 'forearm', 'shoulder'].includes(m.group)) return 1;
+      switch (m.id) {
+        case 'pectoralis-major': return 1 - smooth(0.03, 0.12, fromSegment(p, SHOULDER, [0.193, 1.3, -0.031]));
+        case 'latissimus-dorsi': return 1 - smooth(0.02, 0.13, distance(p, m.insertionPoint));
+        case 'trapezius-upper': return smooth(0.03, 0.12, p[0]);
+        case 'trapezius-middle': return smooth(0.03, 0.11, p[0]);
+        case 'trapezius-lower': return smooth(0.03, 0.1, p[0]);
+        case 'rhomboid-major': case 'rhomboid-minor': return smooth(0.02, 0.07, p[0]);
+        case 'levator-scapulae': return 1 - smooth(1.44, 1.53, p[1]);
+        case 'serratus-anterior': return 1 - smooth(-0.08, 0.03, p[2]);
+        case 'pectoralis-minor': return smooth(1.33, 1.42, p[1]);
+        case 'omohyoid': return smooth(0.05, 0.1, p[0]);
+        default: return 0;
+      }
+    },
+  },
+  // From the bottom of the lumbar spine to the middle of the chest. The arms,
+  // head and face go with the chest; the pelvis and legs stay put.
+  trunk: {
+    whole: true, pivot: LUMBAR, along: [0, 1, 0],
+    bones: (n, p, part) => (part !== 'bone' || ARM_BONE(n) ? 1 : PELVIS_AND_LEGS(n) ? 0 : smooth(-0.02, 0.28, p[1] - LUMBAR[1])),
+    muscle: (m, s) => (['arm', 'forearm'].includes(m.group) ? 1
+      : ['hip', 'thigh', 'lowerleg'].includes(m.group) && m.id !== 'psoas-major' ? 0 : smooth(-0.02, 0.28, s)),
+  },
+  // From the base of the neck to the skull.
+  neck: {
+    whole: true, pivot: NECK, along: [0, 1, 0],
+    bones: (n, p, part) => (part !== 'bone' ? 1 : /^(vertebra-c|hyoid)/.test(n) ? smooth(-0.01, 0.1, p[1] - NECK[1]) : 0),
+    muscle: (m, s) => (m.group === 'neck' || ['trapezius-upper', 'erector-spinae', 'multifidus'].includes(m.id) ? smooth(-0.01, 0.1, s) : 0),
+  },
   ankle: {
     pivot: ANKLE, along: [0, -1, 0],
     bones: (n) => (FOOT.test(n) ? 1 : 0),
     muscle: (m, s) => (FOOT_MUSCLES.includes(m.id) ? 1 : LEG.of.includes(m.group) ? smooth(-0.03, 0.02, s) : 0),
   },
+};
+
+// Both shoulders at once, for when the trunk moves and the arms should keep
+// hanging. The two joints share one line across the body, so a turn about that
+// line is a turn at each shoulder; it only works for that one axis.
+JOINTS.arms = {
+  ...JOINTS.shoulder, whole: true, pivot: [0, SHOULDER[1], SHOULDER[2]],
+  muscle: (m, s, p) => JOINTS.shoulder.muscle(m, JOINTS.shoulder.along.reduce((sum, v, i) => sum + v * (p[i] - SHOULDER[i]), 0), p),
 };
 
 const ELBOW_AXIS = [0.989, 0.088, -0.116];
@@ -126,7 +185,7 @@ export const MOVEMENTS = {
   supination: { title: 'Forearm supination', does: 'turn the forearm so the palm faces up', everyday: 'Holding out your hand for change.', from: 'Palm down', to: 'Palm up', far: turn('forearm', [0.034, -0.982, 0.184], 145, 0), near: turn('elbow', ELBOW_AXIS, -85), look: { at: [0.22, 1.13, 0.17], tall: 0.52, round: 0.75 } },
   shoulderAbduction: { title: 'Shoulder abduction', does: 'raise the arm away from the body', everyday: 'Reaching out sideways to a shelf.', from: 'Arm by the side', to: 'Arm out to the side', near: turn('shoulder', Z, 0, 64), look: { at: [0.28, 1.2, 0], tall: 1.0, round: 0.3 } },
   shoulderAdduction: { title: 'Shoulder adduction', does: 'pull the arm down to the side', everyday: 'Pulling yourself up to a bar.', from: 'Arm out to the side', to: 'Arm by the side', near: turn('shoulder', Z, 70, 0), look: { at: [0.28, 1.2, 0], tall: 1.0, round: 2.8 } },
-  shoulderFlexion: { title: 'Shoulder flexion', does: 'raise the arm in front of the body', everyday: 'Reaching forward to a cupboard.', from: 'Arm by the side', to: 'Arm raised in front', near: turn('shoulder', X, 0, -95), look: { at: [0.15, 1.25, 0.18], tall: 1.0, round: 1.05 } },
+  shoulderFlexion: { title: 'Shoulder flexion', does: 'raise the arm in front of the body', everyday: 'Reaching forward to a cupboard.', from: 'Arm by the side', to: 'Arm raised overhead', far: turn('shoulder', X, 0, -125), near: turn('girdle', Z, 0, 22), look: { at: [0.17, 1.48, 0.1], tall: 1.4, round: 1.6 } },
   shoulderExtension: { title: 'Shoulder extension', does: 'pull the arm back from in front', everyday: 'Rowing, or starting a lawnmower.', from: 'Arm raised in front', to: 'Arm pulled back', near: turn('shoulder', X, -80, 30), look: { at: [0.15, 1.25, 0.1], tall: 1.05, round: 2.0 } },
   horizontalAdduction: { title: 'Horizontal adduction', does: 'sweep the arm across the chest', everyday: 'Hugging someone, or pushing up from the floor.', from: 'Arm out to the side', to: 'Arm across the chest', far: turn('shoulder', Z, 72), near: turn('shoulder', Y, 6, -78), look: { at: [0.2, 1.3, 0.15], tall: 0.95, round: 0.3 } },
   horizontalAbduction: { title: 'Horizontal abduction', does: 'draw the arm back from in front of the chest', everyday: 'Pulling open a pair of curtains.', from: 'Arm in front of the chest', to: 'Arm drawn back to the side', far: turn('shoulder', Z, 72), near: turn('shoulder', Y, -72, 10), look: { at: [0.2, 1.28, 0.05], tall: 0.95, round: 2.5 } },
@@ -141,6 +200,20 @@ export const MOVEMENTS = {
   kneeFlexion: { title: 'Knee flexion', does: 'bend the knee, bringing the heel toward the seat', everyday: 'Swinging your leg through as you run.', from: 'Leg straight', to: 'Heel toward the seat', far: turn('knee', X, 0, 112), look: { at: [0.07, 0.5, -0.12], tall: 1.05, round: 2.1 } },
   plantarflexion: { title: 'Plantarflexion', does: 'point the foot down', everyday: 'Rising onto your tiptoes.', from: 'Foot flat', to: 'Toes pointed down', far: turn('ankle', ANKLE_AXIS, -8, 42), floor: false, look: { at: [0.08, 0.24, 0], tall: 0.62, round: 2.0 } },
   dorsiflexion: { title: 'Dorsiflexion', does: 'lift the front of the foot', everyday: 'Clearing the ground with your toes as you walk.', from: 'Toes pointed down', to: 'Toes lifted', far: turn('ankle', ANKLE_AXIS, 30, -20), floor: false, look: { at: [0.08, 0.24, 0], tall: 0.62, round: 0.95 } },
+  scapularElevation: { title: 'Shoulder blade elevation', does: 'lift the shoulder blade and collarbone, as in a shrug', everyday: 'Shrugging, or carrying a heavy bag on your shoulder.', from: 'Shoulder relaxed', to: 'Shoulder lifted', far: turn('shoulder', Z, 0, -16), near: turn('girdle', Z, 0, 16), look: { at: [0.1, 1.4, -0.05], tall: 0.62, round: 2.75 } },
+  scapularDepression: { title: 'Shoulder blade depression', does: 'draw the shoulder blade down', everyday: 'Pushing yourself up out of a chair on its armrests.', from: 'Shoulder lifted', to: 'Shoulder drawn down', far: turn('shoulder', Z, -16, 6), near: turn('girdle', Z, 16, -6), look: { at: [0.1, 1.35, -0.05], tall: 0.7, round: 2.75 } },
+  scapularRetraction: { title: 'Shoulder blade retraction', does: 'squeeze the shoulder blade back toward the spine', everyday: 'Sitting up tall, or pulling an oar.', from: 'Shoulder rounded forward', to: 'Shoulder blades squeezed together', far: turn('shoulder', Y, 14, -16), near: turn('girdle', Y, -14, 16), look: { at: [0.08, 1.36, -0.08], tall: 0.62, round: 2.55 } },
+  scapularProtraction: { title: 'Shoulder blade protraction', does: 'draw the shoulder blade forward around the ribcage', everyday: 'Reaching forward, or throwing a punch.', from: 'Shoulder drawn back', to: 'Shoulder reaching forward', far: turn('shoulder', X, -88), near: turn('girdle', Y, 14, -18), look: { at: [0.12, 1.36, 0.1], tall: 0.8, round: 1.2 } },
+  upwardRotation: { title: 'Shoulder blade upward rotation', does: 'turn the shoulder blade so the arm can rise overhead', everyday: 'Reaching up to a high shelf.', from: 'Arm by the side', to: 'Arm overhead', far: turn('shoulder', Z, 0, 105), near: turn('girdle', Z, 0, 28), look: { at: [0.2, 1.58, 0], tall: 1.45, round: 0.45 } },
+  trunkFlexion: { title: 'Trunk flexion', does: 'curl the trunk forward', everyday: 'Sitting up out of bed.', from: 'Standing tall', to: 'Trunk curled forward', far: turn('arms', X, 0, -38), near: turn('trunk', X, 0, 38), look: { at: [0, 1.22, 0.12], tall: 1.3, round: 1.45 } },
+  trunkExtension: { title: 'Trunk extension', does: 'straighten the trunk from bent forward, and arch it back', everyday: 'Standing back up after picking something off the floor.', from: 'Trunk bent forward', to: 'Trunk upright, arched a little', far: turn('arms', X, -36, 14), near: turn('trunk', X, 36, -14), look: { at: [0, 1.22, 0.05], tall: 1.3, round: 1.95 } },
+  trunkLateralFlexion: { title: 'Side bending', does: 'bend the trunk to the side', everyday: 'Reaching down for a bag beside you.', from: 'Upright', to: 'Bent to this side', near: turn('trunk', Z, 0, -24), look: { at: [0.08, 1.12, 0], tall: 1.3, round: 2.9 } },
+  trunkRotation: { title: 'Trunk rotation, to the other side', does: 'turn the trunk toward the opposite side', everyday: 'Twisting round to reach the seat belt.', from: 'Facing forward', to: 'Turned toward the other side', near: turn('trunk', Y, 0, -38), look: { at: [0, 1.15, 0.05], tall: 1.2, round: 0.35 } },
+  trunkRotationSame: { title: 'Trunk rotation, to the same side', does: 'turn the trunk toward its own side', everyday: 'Turning to look at someone beside you.', from: 'Facing forward', to: 'Turned toward this side', near: turn('trunk', Y, 0, 38), look: { at: [0, 1.15, 0.05], tall: 1.2, round: 0.35 } },
+  neckFlexion: { title: 'Neck flexion', does: 'bend the head and neck forward, chin toward the chest', everyday: 'Looking down at your phone.', from: 'Looking ahead', to: 'Chin toward the chest', near: turn('neck', X, 0, 34), look: { at: [0, 1.52, 0.04], tall: 0.5, round: 1.45 } },
+  neckExtension: { title: 'Neck extension', does: 'tip the head back', everyday: 'Looking up at the sky.', from: 'Looking ahead', to: 'Looking up', near: turn('neck', X, 0, -34), look: { at: [0, 1.52, 0], tall: 0.5, round: 1.9 } },
+  neckLateralFlexion: { title: 'Neck side bending', does: 'tilt the head toward the shoulder', everyday: 'Holding a phone between your ear and shoulder.', from: 'Head upright', to: 'Head tilted to this side', near: turn('neck', Z, 0, -28), look: { at: [0.02, 1.5, 0.02], tall: 0.5, round: 0.25 } },
+  neckRotation: { title: 'Neck rotation', does: 'turn the face toward the opposite shoulder', everyday: 'Checking over your shoulder before changing lanes.', from: 'Facing forward', to: 'Face turned to the other side', near: turn('neck', Y, 0, -55), look: { at: [0, 1.52, 0.03], tall: 0.5, round: 0.3 } },
   eversion: { title: 'Ankle eversion', does: 'turn the sole of the foot outward', everyday: 'Staying steady on uneven ground.', from: 'Sole level', to: 'Sole turned outward', far: turn('ankle', Z, -6, 24), floor: false, look: { at: [0.08, 0.24, 0], tall: 0.62, round: 0.75 } },
 };
 
@@ -169,13 +242,27 @@ const LEADS = {
   plantarflexion: ['gastrocnemius-medial', 'gastrocnemius-lateral', 'soleus', 'achilles-tendon', 'tibialis-posterior', 'flexor-hallucis-longus'],
   dorsiflexion: ['tibialis-anterior', 'extensor-digitorum-longus'],
   eversion: ['peroneus-longus'],
+  scapularElevation: ['trapezius-upper', 'levator-scapulae'],
+  scapularDepression: ['trapezius-lower'],
+  scapularRetraction: ['trapezius-middle', 'rhomboid-major', 'rhomboid-minor'],
+  scapularProtraction: ['pectoralis-minor'],
+  upwardRotation: ['serratus-anterior'],
+  trunkFlexion: ['rectus-abdominis'],
+  trunkExtension: ['erector-spinae', 'multifidus'],
+  trunkLateralFlexion: ['quadratus-lumborum'],
+  trunkRotation: ['external-oblique'],
+  trunkRotationSame: ['internal-oblique'],
+  neckFlexion: ['longus-colli'],
+  neckExtension: ['splenius-capitis'],
+  neckLateralFlexion: ['scalenes'],
+  neckRotation: ['sternocleidomastoid'],
 };
 export const movementOf = (muscle) => Object.keys(LEADS).find((id) => LEADS[id].includes(muscle)) || null;
 
 const RADIANS = Math.PI / 180;
 const mirrored = (v, flip) => (flip ? [-v[0], v[1], v[2]] : v);
 
-export function createRig({ records, skeleton }) {
+export function createRig({ records, skeleton, head = null, face = null }) {
   let current = null;
   let bent = [];
 
@@ -194,12 +281,14 @@ export function createRig({ records, skeleton }) {
       BEND.uBendAxis.value[i].set(x, flip ? -y : y, flip ? -z : z).normalize();
     });
 
-    const weigh = (geometry, weight) => {
+    // A midline movement weighs both sides, each in its own right-side terms.
+    const whole = joints.some((joint) => joint?.whole);
+    const weigh = (geometry, weight, mirror = flip) => {
       const position = geometry.getAttribute('position');
       const bend = new Float32Array(position.count * 2);
       let any = false;
       for (let v = 0; v < position.count; v++) {
-        const p = [flip ? -position.getX(v) : position.getX(v), position.getY(v), position.getZ(v)];
+        const p = [mirror ? -position.getX(v) : position.getX(v), position.getY(v), position.getZ(v)];
         joints.forEach((joint, i) => {
           const w = joint ? weight(joint, p) : 0;
           bend[v * 2 + i] = w;
@@ -217,17 +306,21 @@ export function createRig({ records, skeleton }) {
       bent.push({ geometry: mesh.geometry, drawn });
     };
     const suffix = flip ? '.l' : '.r';
-    skeleton.children.filter((m) => m.geometry && m.name.endsWith(suffix)).forEach((mesh) => {
-      claim(mesh, weigh(mesh.geometry, (joint) => joint.bones(mesh.name)));
-    });
-    records.filter((r) => r.side === side).forEach((rec) => {
-      const muscle = { id: rec.id, group: rec.group, insertionPoint: mirrored(rec.insertionPoint, flip) };
+    const parts = [[skeleton, 'bone'], [head, 'head'], [face, 'face']].filter(([g]) => g && (whole || g === skeleton));
+    parts.forEach(([group, part]) => group.children.forEach((mesh) => {
+      if (!mesh.geometry || (!whole && !mesh.name.endsWith(suffix))) return;
+      const mirror = whole ? mesh.name.endsWith('.l') : flip;
+      claim(mesh, weigh(mesh.geometry, (joint, p) => joint.bones(mesh.name, p, part), mirror));
+    }));
+    records.filter((r) => whole || r.side === side).forEach((rec) => {
+      const mirror = whole ? rec.side === 'left' : flip;
+      const muscle = { id: rec.id, group: rec.group, insertionPoint: mirrored(rec.insertionPoint, mirror) };
       claim(rec.mesh, weigh(rec.mesh.geometry, (joint, p) => {
         const s = joint.along.reduce((sum, v, i) => sum + v * (p[i] - joint.pivot[i]), 0);
         return joint.muscle(muscle, s, p);
-      }));
+      }, mirror));
     });
-    current = { id, side, movement, joints, riding: new Map() };
+    current = { id, side, whole, movement, joints, riding: new Map() };
     return current;
   }
 
@@ -242,7 +335,7 @@ export function createRig({ records, skeleton }) {
   /** Where a point of a muscle has got to, for a marker sitting on it. */
   function follow(rec, point, out = new Vector3()) {
     out.set(...point);
-    if (!current || rec.side !== current.side) return out;
+    if (!current || (!current.whole && rec.side !== current.side)) return out;
     const bend = rec.mesh.geometry.getAttribute('bend');
     if (!bend) return out;
     if (!current.riding.has(point)) {

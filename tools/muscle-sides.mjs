@@ -71,7 +71,12 @@ if (process.argv.includes('--check')) {
   const wrong = rows.filter((r) => !deliberate.includes(r.id) && r[r.app] * 2 < r[r.app === 'front' ? 'back' : 'front'] && Math.max(r.front, r.back) > 25);
   wrong.forEach((r) => console.log(`  FAIL  ${r.id} opens from the ${r.app}: ${r.front} cells uncovered in front, ${r.back} behind`));
   console.log(`${rows.length - wrong.length} of ${rows.length} muscles open from a side that shows them`);
-  process.exitCode = wrong.length ? 1 : 0;
+  // The source model names the top and bottom of the trapezius the wrong way
+  // round; the export swaps them back. The upper fibres reach the skull.
+  const top = (id) => Math.max(...parts.filter((x) => x.name === `${id}.right`).flatMap(({ p }) => [...p].filter((_, k) => k % 3 === 1)));
+  const trapezius = top('trapezius-upper') > 1.55 && top('trapezius-lower') < 1.5;
+  console.log(`  ${trapezius ? 'PASS' : 'FAIL'}  the upper trapezius is the part that reaches the skull`);
+  process.exitCode = wrong.length || !trapezius ? 1 : 0;
 } else {
   rows.forEach((r) => {
     const better = r.front > r.back * 1.3 ? 'front' : r.back > r.front * 1.3 ? 'back' : 'either';

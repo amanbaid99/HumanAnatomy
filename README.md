@@ -15,7 +15,8 @@ layers, search muscles, and inspect actions, attachment descriptions and nerve s
 - Origin and insertion markers, clinical notes, and a dedicated rotator cuff view.
 - Light and dark themes, keyboard controls and a mobile details sheet.
 - A dedicated mobile canvas area, compact cards and safe-area-aware controls.
-- Joint movements played on the anatomy itself: 24 movements covering 59 structures.
+- Joint movements played on the anatomy itself: 38 movements covering 77 structures, from
+  the limbs to the shoulder blade, trunk and neck.
 - 56 exercises, listed by the muscle they build, with steps and a demonstration on the body.
 - Close-up tissue shading on the selected muscle, with distance-filtered detail.
 - Five-question identification quizzes with scores, action and nerve-supply feedback.
@@ -201,8 +202,11 @@ a quiz returns the body to rest.
 `src/motion/bend.js` does the bending in the vertex shader: each vertex carries a
 weight per joint and turns by that share of the angle, which keeps a bent limb at
 its full thickness. `src/motion/rig.js` holds the joints, the weights and the
-movements. The bending is illustrative. The shoulder blade stays still, so the arm
-stops at shoulder height, and a contracting belly swells by a fixed small amount.
+movements. The shoulder blade and collarbone turn where the collarbone meets the
+breastbone, which lets the arm go overhead. The spine and neck have no single
+hinge, so their turn is shared out along their length and moves both sides at
+once. The bending is illustrative, and a contracting belly swells by a fixed small
+amount.
 
 `src/exercises.js` is the exercise catalogue. `npm run test:exercises` checks that
 every entry is complete, names real muscles and movements, and that every structure

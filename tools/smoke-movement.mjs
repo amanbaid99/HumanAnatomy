@@ -51,6 +51,9 @@ try {
       ['Pectoralis major', 'Horizontal adduction'], ['Infraspinatus', 'Shoulder external rotation'], ['Gluteus maximus', 'Hip extension'],
       ['Gluteus medius', 'Hip abduction'], ['Iliacus', 'Hip flexion'], ['Rectus femoris', 'Knee extension'],
       ['Semitendinosus', 'Knee flexion'], ['Soleus', 'Plantarflexion'], ['Tibialis anterior', 'Dorsiflexion'],
+      ['Trapezius, upper', 'Shoulder blade elevation'], ['Rhomboid major', 'Shoulder blade retraction'], ['Serratus anterior', 'Shoulder blade upward rotation'],
+      ['Rectus abdominis', 'Trunk flexion'], ['Quadratus lumborum', 'Side bending'], ['External oblique', 'Trunk rotation, to the other side'],
+      ['Splenius capitis', 'Neck extension'], ['Sternocleidomastoid', 'Neck rotation'],
     ]) {
       await choose(page, q);
       check(`${q} offers ${title.toLowerCase()}`, await page.isVisible('#motion-pane') && (await page.textContent('#motion-title')) === title);

@@ -1,6 +1,6 @@
 /** Z-Anatomy / BodyParts3D meshes. See assets/anatomy/NOTICE.md. */
 import { BufferGeometry, BufferAttribute, Group, Mesh, MeshStandardMaterial } from '../../vendor/three.module.min.js';
-import { applyOcclusionToMaterial } from '../geometry/occlusion.js?v=motion-1';
+import { applyOcclusionToMaterial } from '../geometry/occlusion.js?v=motion-2';
 
 async function downloadModel(response, onProgress) {
   if (!response.ok) throw new Error('The anatomical model could not be downloaded. Please reload.');

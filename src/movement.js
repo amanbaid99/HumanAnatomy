@@ -2,7 +2,7 @@
  * The movement controls: play, pause and drag a muscle's movement, shown on
  * the body itself by motion/rig.js.
  */
-import { MOVEMENTS, movementOf } from './motion/rig.js?v=motion-1';
+import { MOVEMENTS, movementOf } from './motion/rig.js?v=motion-2';
 
 const UP = 1500, HOLD = 350, DOWN = 2000;          // one repetition, in milliseconds
 const ease = (k) => (1 - Math.cos(Math.PI * k)) / 2;

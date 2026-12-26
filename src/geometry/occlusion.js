@@ -15,7 +15,7 @@
  * superficial layer away what is underneath is not still wearing its shadow.
  */
 
-import { applyBend } from '../motion/bend.js?v=motion-1';
+import { applyBend } from '../motion/bend.js?v=motion-2';
 import { Vector3, BufferAttribute } from '../../vendor/three.module.min.js';
 
 const CELL = 0.012;      // metres per voxel, about a fingertip

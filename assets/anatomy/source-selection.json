@@ -253,15 +253,17 @@
   },
   {
     "name": "Descending part of trapezius muscle.r",
-    "id": "trapezius-upper",
+    "id": "trapezius-lower",
     "side": "right",
-    "kind": "muscle"
+    "kind": "muscle",
+    "note": "The source model has the descending and ascending parts the wrong way round."
   },
   {
     "name": "Descending part of trapezius muscle.l",
-    "id": "trapezius-upper",
+    "id": "trapezius-lower",
     "side": "left",
-    "kind": "muscle"
+    "kind": "muscle",
+    "note": "The source model has the descending and ascending parts the wrong way round."
   },
   {
     "name": "Transverse part of trapezius muscle.r",
@@ -277,15 +279,17 @@
   },
   {
     "name": "Ascending part of trapezius muscle.r",
-    "id": "trapezius-lower",
+    "id": "trapezius-upper",
     "side": "right",
-    "kind": "muscle"
+    "kind": "muscle",
+    "note": "The source model has the descending and ascending parts the wrong way round."
   },
   {
     "name": "Ascending part of trapezius muscle.l",
-    "id": "trapezius-lower",
+    "id": "trapezius-upper",
     "side": "left",
-    "kind": "muscle"
+    "kind": "muscle",
+    "note": "The source model has the descending and ascending parts the wrong way round."
   },
   {
     "name": "Latissimus dorsi muscle.r",

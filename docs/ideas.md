@@ -4,8 +4,11 @@ What has been asked for or suggested, and where it stands.
 
 ## Done
 
-- **See the muscle actually move.** 24 joint movements play on the 3D body, and
-  59 of the 90 structures have one. Replaces the line drawing.
+- **See the muscle actually move.** 38 joint movements play on the 3D body, and
+  77 of the 90 structures have one. Replaces the line drawing.
+- **Trunk, shoulder blade and neck.** The trunk bends, straightens, side bends
+  and turns; the shoulder blade lifts, drops, squeezes back, reaches forward and
+  turns so the arm can go overhead; the neck nods, tips back, tilts and turns.
 - **Exercises for each muscle, and how to do them.** 56 exercises, each with
   steps, a mistake to avoid and, where the joint can move, a demonstration. The
   five structures with no exercise say why.
@@ -14,17 +17,18 @@ What has been asked for or suggested, and where it stands.
 
 ## Next for movement
 
-31 structures have no movement yet. In rough order of value:
+13 structures have no movement yet. In rough order of value:
 
-1. **Trunk**: bend, straighten and turn, for the abdominals, obliques and erector
-   spinae. Needs the spine to share a bend across its 24 vertebrae.
-2. **Shoulder blade**: lift, squeeze together and reach forward, for the
-   trapezius, rhomboids, serratus anterior, levator scapulae and pectoralis minor.
-   It would also let the arm rise all the way overhead.
-3. **Neck**: nod, tilt and turn.
-4. **Fingers and toes.**
+1. **Fingers and toes**, for the hand and foot muscles.
+2. **Breathing**, for the intercostals, serratus posterior inferior and
+   transversus abdominis: the ribs lifting and the belly drawing in.
+3. **Swallowing and the jaw**, for the sternohyoid, omohyoid and platysma.
 
-Whole-body exercises (a full squat, a push-up) need several of these at once.
+The iliotibial band is a band rather than a muscle, and semispinalis capitis has
+no 3D model yet.
+
+Whole-body exercises (a full squat, a push-up) need more than two joints at once;
+the shader turns at most two.
 
 ## Next for exercises
 
