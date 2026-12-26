@@ -8,7 +8,7 @@
  * sides at once.
  */
 import { BufferAttribute, Vector3 } from '../../vendor/three.module.min.js';
-import { BEND, bendVector } from './bend.js?v=motion-2';
+import { BEND, JOINT_COUNT, bendVector } from './bend.js?v=motion-3';
 
 const HAND = /hand|scaphoid|lunate|triquetr|pisiform|trapezi|trapezoid|capitate|hamate/;
 const FOOT = /foot|talus|calcaneus|navicular|cuneiform|cuboid/;
@@ -43,6 +43,84 @@ const QUADS = ['rectus-femoris', 'vastus-lateralis', 'vastus-medialis', 'vastus-
 const HAMSTRINGS = ['biceps-femoris-long', 'biceps-femoris-short', 'semitendinosus', 'semimembranosus'];
 const HAND_MUSCLES = ['thenar', 'hypothenar', 'interossei'];
 const FOOT_MUSCLES = ['extensor-digitorum-brevis', 'abductor-hallucis'];
+
+// The fingers and toes, from the thumb and big toe out. Each has the centre of
+// its joints from the knuckle outward, then its tip, measured from the
+// phalanges. The model has no metacarpals or metatarsals, so the thumb's base
+// joint is put where its metacarpal would meet the wrist. `first` is the joint
+// the first phalanx sits beyond.
+const DIGITS = {
+  hand: [
+    { joints: [[0.302, 0.866, 0.028], [0.3206, 0.8387, 0.0463], [0.3334, 0.8121, 0.0623]], tip: [0.3431, 0.7898, 0.0747], first: 1 },
+    { joints: [[0.3041, 0.7940, 0.0352], [0.3179, 0.7575, 0.0548], [0.3244, 0.7417, 0.0729]], tip: [0.3276, 0.7291, 0.0900] },
+    { joints: [[0.2826, 0.7953, 0.0360], [0.2892, 0.7552, 0.0627], [0.2928, 0.7322, 0.0821]], tip: [0.2947, 0.7200, 0.0992] },
+    { joints: [[0.2618, 0.8003, 0.0375], [0.2638, 0.7605, 0.0598], [0.2647, 0.7399, 0.0821]], tip: [0.2663, 0.7321, 0.0983] },
+    { joints: [[0.2416, 0.8091, 0.0411], [0.2407, 0.7748, 0.0580], [0.2364, 0.7577, 0.0718]], tip: [0.2360, 0.7445, 0.0857] },
+  ],
+  foot: [
+    { joints: [[0.0675, 0.0214, 0.0778], [0.0809, 0.0160, 0.1118]], tip: [0.0885, 0.0137, 0.1381] },
+    { joints: [[0.0926, 0.0231, 0.0813], [0.1023, 0.0171, 0.1116], [0.1059, 0.0146, 0.1264]], tip: [0.1079, 0.0121, 0.1411] },
+    { joints: [[0.1101, 0.0194, 0.0753], [0.1183, 0.0158, 0.1057], [0.1209, 0.0138, 0.1210]], tip: [0.1226, 0.0120, 0.1339] },
+    { joints: [[0.1209, 0.0197, 0.0677], [0.1315, 0.0141, 0.0940], [0.1350, 0.0145, 0.1063]], tip: [0.1372, 0.0102, 0.1183] },
+    { joints: [[0.1353, 0.0144, 0.0541], [0.1421, 0.0122, 0.0823], [0.1473, 0.0137, 0.0857]], tip: [0.1470, 0.0119, 0.0993] },
+  ],
+};
+const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth'];
+const PHALANX = /^(proximal|middle|distal)-phalanx-of-(\w+)-finger-of-(hand|foot)\./;
+// The muscles whose tendons run out along the digits.
+const DIGIT_MUSCLES = {
+  hand: ['flexor-digitorum-superficialis', 'extensor-digitorum', 'interossei', 'hypothenar'],
+  foot: ['extensor-digitorum-longus', 'extensor-digitorum-brevis', 'flexor-hallucis-longus', 'abductor-hallucis'],
+};
+function nearestDigit(limb, p) {
+  let best = Infinity, at = 0;
+  DIGITS[limb].forEach(({ joints, tip }, i) => {
+    const line = [...joints, tip];
+    for (let k = 1; k < line.length; k++) {
+      const d = fromSegment(p, line[k - 1], line[k]);
+      if (d < best) { best = d; at = i; }
+    }
+  });
+  return at;
+}
+
+/**
+ * The same joint of several digits at once, like the row of knuckles. They
+ * share one axis and one angle, but each digit turns about its own joint, so
+ * every vertex says which digit it belongs to. `level` counts joints from the
+ * base of the digit; `ramps` says where a muscle starts going with the digit,
+ * measured out along it from the joint.
+ */
+function digitJoint(limb, digits, level, { ramps = {}, muscles = DIGIT_MUSCLES[limb] } = {}) {
+  const all = DIGITS[limb];
+  const has = (i) => digits.includes(i) && Boolean(all[i].joints[level]);
+  const phalanx = (name) => {
+    const m = PHALANX.exec(name);
+    return m && m[3] === limb ? { digit: ORDINAL.indexOf(m[2]), part: m[1] } : null;
+  };
+  return {
+    pivot: all[digits.find(has)].joints[level], along: [0, -1, 0],
+    pivotAt: (name, p) => all[phalanx(name)?.digit ?? nearestDigit(limb, p)].joints[level] || null,
+    bones: (n) => {
+      const bone = phalanx(n);
+      if (!bone || !has(bone.digit)) return 0;
+      const { joints, first = 0 } = all[bone.digit];
+      const rank = bone.part === 'proximal' ? first : bone.part === 'middle' ? first + 1 : joints.length - 1;
+      return rank >= level ? 1 : 0;
+    },
+    muscle: (m, s, p) => {
+      if (!muscles.includes(m.id)) return 0;
+      const i = nearestDigit(limb, p);
+      if (!has(i)) return 0;
+      const { joints, tip } = all[i];
+      const from = joints[level], to = joints[level + 1] || tip;
+      const u = to.map((v, k) => v - from[k]), length = Math.hypot(...u);
+      const [start, end] = ramps[m.id] || [-0.006, 0.006];
+      return smooth(start, end, u.reduce((sum, v, k) => sum + v * (p[k] - from[k]), 0) / length);
+    },
+  };
+}
+const FINGERS = [1, 2, 3, 4], TOES = [0, 1, 2, 3, 4];
 
 /**
  * A joint: where it turns, which bones it carries, and how each muscle hands
@@ -157,6 +235,21 @@ const JOINTS = {
   },
 };
 
+Object.assign(JOINTS, {
+  knuckles: digitJoint('hand', FINGERS, 0, { ramps: { hypothenar: [-0.05, 0.01], interossei: [-0.03, 0.005] } }),
+  fingerMiddles: digitJoint('hand', FINGERS, 1),
+  fingerEnds: digitJoint('hand', FINGERS, 2),
+  indexKnuckle: digitJoint('hand', [1], 0, { ramps: { interossei: [-0.03, 0.005] } }),
+  ringKnuckle: digitJoint('hand', [3], 0, { ramps: { interossei: [-0.03, 0.005] } }),
+  littleKnuckle: digitJoint('hand', [4], 0, { ramps: { hypothenar: [-0.05, 0.01], interossei: [-0.03, 0.005] } }),
+  thumbBase: digitJoint('hand', [0], 0, { ramps: { thenar: [-0.02, 0.04] }, muscles: ['thenar'] }),
+  thumbKnuckle: digitJoint('hand', [0], 1, { muscles: [] }),
+  toeBases: digitJoint('foot', TOES, 0, { ramps: { 'abductor-hallucis': [-0.08, 0.01] } }),
+  toeMiddles: digitJoint('foot', TOES, 1),
+  toeEnds: digitJoint('foot', TOES, 2),
+  bigToe: digitJoint('foot', [0], 0, { ramps: { 'abductor-hallucis': [-0.08, 0.01] } }),
+});
+
 // Both shoulders at once, for when the trunk moves and the arms should keep
 // hanging. The two joints share one line across the body, so a turn about that
 // line is a turn at each shoulder; it only works for that one axis.
@@ -168,11 +261,22 @@ JOINTS.arms = {
 const ELBOW_AXIS = [0.989, 0.088, -0.116];
 const ANKLE_AXIS = [0.857, -0.362, -0.365];
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
+// Across the knuckles and the bases of the toes, and out of the back of the
+// hand and the sole, square to the digits.
+const FINGER_AXIS = [0.971, -0.076, -0.228];
+const PALM_NORMAL = [-0.222, -0.636, -0.736];
+const TOE_AXIS = [0.955, -0.104, -0.277];
+const SOLE_NORMAL = [-0.130, -0.986, -0.079];
+// The thumb swings round this from its base, fitted so its tip comes to rest in
+// front of the palm by the little finger.
+const OPPOSITION_AXIS = [0.188, 0.941, -0.282];
 const turn = (joint, axis, from, to = from) => ({ joint, axis, from, to });
 
 /**
- * Each movement turns one joint, or two when the second one makes the first
- * easier to see. `far` is the joint further down the limb. Angles in degrees.
+ * Each movement turns one joint, or two or three when the others make the
+ * first easier to see. `far` is the joint furthest down the limb, then `mid`,
+ * then `near`. Parts that only one of them moves can turn independently, which
+ * is how the fingers spread in different directions. Angles in degrees.
  * `look` is the camera: what to centre on, how much height to show, and how far
  * round from the front to stand.
  */
@@ -214,6 +318,13 @@ export const MOVEMENTS = {
   neckExtension: { title: 'Neck extension', does: 'tip the head back', everyday: 'Looking up at the sky.', from: 'Looking ahead', to: 'Looking up', near: turn('neck', X, 0, -34), look: { at: [0, 1.52, 0], tall: 0.5, round: 1.9 } },
   neckLateralFlexion: { title: 'Neck side bending', does: 'tilt the head toward the shoulder', everyday: 'Holding a phone between your ear and shoulder.', from: 'Head upright', to: 'Head tilted to this side', near: turn('neck', Z, 0, -28), look: { at: [0.02, 1.5, 0.02], tall: 0.5, round: 0.25 } },
   neckRotation: { title: 'Neck rotation', does: 'turn the face toward the opposite shoulder', everyday: 'Checking over your shoulder before changing lanes.', from: 'Facing forward', to: 'Face turned to the other side', near: turn('neck', Y, 0, -55), look: { at: [0, 1.52, 0.03], tall: 0.5, round: 0.3 } },
+  fingerFlexion: { title: 'Finger flexion', does: 'bend the fingers into a fist', everyday: 'Gripping a bag handle or a bar.', from: 'Fingers straight', to: 'Fingers curled into a fist', far: turn('fingerEnds', FINGER_AXIS, 0, -60), mid: turn('fingerMiddles', FINGER_AXIS, 0, -95), near: turn('knuckles', FINGER_AXIS, 0, -80), look: { at: [0.28, 0.79, 0.06], tall: 0.26, round: -0.4 } },
+  fingerExtension: { title: 'Finger extension', does: 'straighten the fingers', everyday: 'Letting go of something, or opening your hand to wave.', from: 'Fingers curled into a fist', to: 'Fingers straight', far: turn('fingerEnds', FINGER_AXIS, -60, 0), mid: turn('fingerMiddles', FINGER_AXIS, -95, 0), near: turn('knuckles', FINGER_AXIS, -80, 10), look: { at: [0.28, 0.79, 0.06], tall: 0.26, round: -0.4 } },
+  fingerAbduction: { title: 'Finger abduction', does: 'spread the fingers apart', everyday: 'Spreading your hand wide to catch a ball.', from: 'Fingers together', to: 'Fingers spread', far: turn('indexKnuckle', PALM_NORMAL, 0, -14), mid: turn('ringKnuckle', PALM_NORMAL, 0, 9), near: turn('littleKnuckle', PALM_NORMAL, 0, 22), look: { at: [0.28, 0.79, 0.06], tall: 0.26, round: 0.25 } },
+  opposition: { title: 'Opposition', does: 'bring the thumb and little finger toward each other across the palm', everyday: 'Picking up a coin, or holding a pen.', from: 'Hand open', to: 'Thumb and little finger reaching across the palm', far: turn('littleKnuckle', FINGER_AXIS, 0, -45), mid: turn('thumbKnuckle', PALM_NORMAL, 0, 40), near: turn('thumbBase', OPPOSITION_AXIS, 0, -85), look: { at: [0.28, 0.8, 0.06], tall: 0.26, round: -0.35 } },
+  toeFlexion: { title: 'Toe flexion', does: 'curl the toes down', everyday: 'Gripping the ground as you push off to walk.', from: 'Toes flat', to: 'Toes curled down', far: turn('toeEnds', TOE_AXIS, 0, 35), mid: turn('toeMiddles', TOE_AXIS, 0, 45), near: turn('toeBases', TOE_AXIS, 0, 35), floor: false, look: { at: [0.1, 0.04, 0.06], tall: 0.2, round: 1.45 } },
+  toeExtension: { title: 'Toe extension', does: 'lift the toes up', everyday: 'Lifting your toes to slip on a shoe.', from: 'Toes flat', to: 'Toes lifted', far: turn('toeEnds', TOE_AXIS, 0, -10), near: turn('toeBases', TOE_AXIS, 0, -45), floor: false, look: { at: [0.1, 0.05, 0.06], tall: 0.2, round: 1.45 } },
+  bigToeAbduction: { title: 'Big toe abduction', does: 'draw the big toe away from the other toes', everyday: 'Spreading your toes for balance in bare feet.', from: 'Big toe in line', to: 'Big toe drawn away', near: turn('bigToe', SOLE_NORMAL, 0, 24), floor: false, look: { at: [0.09, 0.04, 0.07], tall: 0.2, round: 0.15 } },
   eversion: { title: 'Ankle eversion', does: 'turn the sole of the foot outward', everyday: 'Staying steady on uneven ground.', from: 'Sole level', to: 'Sole turned outward', far: turn('ankle', Z, -6, 24), floor: false, look: { at: [0.08, 0.24, 0], tall: 0.62, round: 0.75 } },
 };
 
@@ -221,8 +332,12 @@ export const MOVEMENTS = {
 const LEADS = {
   elbowFlexion: ['biceps-long', 'biceps-short', 'brachialis', 'brachioradialis'],
   elbowExtension: ['triceps-long', 'triceps-lateral', 'triceps-medial', 'anconeus'],
-  wristFlexion: ['flexor-carpi-radialis', 'palmaris-longus', 'flexor-carpi-ulnaris', 'flexor-digitorum-superficialis'],
-  wristExtension: ['extensor-carpi-radialis', 'extensor-digitorum', 'extensor-carpi-ulnaris'],
+  wristFlexion: ['flexor-carpi-radialis', 'palmaris-longus', 'flexor-carpi-ulnaris'],
+  wristExtension: ['extensor-carpi-radialis', 'extensor-carpi-ulnaris'],
+  fingerFlexion: ['flexor-digitorum-superficialis'],
+  fingerExtension: ['extensor-digitorum'],
+  fingerAbduction: ['interossei'],
+  opposition: ['thenar', 'hypothenar'],
   pronation: ['pronator-teres'],
   supination: ['supinator'],
   shoulderAbduction: ['deltoid-lateral', 'supraspinatus'],
@@ -239,8 +354,11 @@ const LEADS = {
   hipExternalRotation: ['piriformis', 'obturator-internus', 'quadratus-femoris'],
   kneeExtension: ['rectus-femoris', 'vastus-lateralis', 'vastus-medialis', 'vastus-intermedius'],
   kneeFlexion: ['biceps-femoris-long', 'biceps-femoris-short', 'semitendinosus', 'semimembranosus'],
-  plantarflexion: ['gastrocnemius-medial', 'gastrocnemius-lateral', 'soleus', 'achilles-tendon', 'tibialis-posterior', 'flexor-hallucis-longus'],
-  dorsiflexion: ['tibialis-anterior', 'extensor-digitorum-longus'],
+  plantarflexion: ['gastrocnemius-medial', 'gastrocnemius-lateral', 'soleus', 'achilles-tendon', 'tibialis-posterior'],
+  dorsiflexion: ['tibialis-anterior'],
+  toeFlexion: ['flexor-hallucis-longus'],
+  toeExtension: ['extensor-digitorum-brevis', 'extensor-digitorum-longus'],
+  bigToeAbduction: ['abductor-hallucis'],
   eversion: ['peroneus-longus'],
   scapularElevation: ['trapezius-upper', 'levator-scapulae'],
   scapularDepression: ['trapezius-lower'],
@@ -261,6 +379,10 @@ export const movementOf = (muscle) => Object.keys(LEADS).find((id) => LEADS[id].
 
 const RADIANS = Math.PI / 180;
 const mirrored = (v, flip) => (flip ? [-v[0], v[1], v[2]] : v);
+const SLOTS = [...Array(JOINT_COUNT).keys()];
+const weightsAt = (geometry, i) => { const bend = geometry.getAttribute('bend'); return [bend.getX(i), bend.getY(i), bend.getZ(i)]; };
+const shiftsOf = (geometry) => { const shifts = SLOTS.map((k) => geometry.getAttribute(`bendShift${k}`)); return shifts.some(Boolean) ? shifts : null; };
+const shiftsAt = (shifts, i) => shifts && shifts.map((a) => (a ? new Vector3().fromBufferAttribute(a, i) : new Vector3()));
 
 export function createRig({ records, skeleton, head = null, face = null }) {
   let current = null;
@@ -272,7 +394,7 @@ export function createRig({ records, skeleton, head = null, face = null }) {
     release();
     const movement = MOVEMENTS[id];
     const flip = side === 'left';
-    const joints = [movement.far, movement.near].map((part) => part && { ...part, ...JOINTS[part.joint] });
+    const joints = [movement.far, movement.mid, movement.near].map((part) => part && { ...part, ...JOINTS[part.joint] });
     joints.forEach((joint, i) => {
       if (!joint) return;
       BEND.uBendPivot.value[i].set(...mirrored(joint.pivot, flip));
@@ -283,20 +405,28 @@ export function createRig({ records, skeleton, head = null, face = null }) {
 
     // A midline movement weighs both sides, each in its own right-side terms.
     const whole = joints.some((joint) => joint?.whole);
-    const weigh = (geometry, weight, mirror = flip) => {
+    // A joint that is a row of joints also says how far each vertex's own one is
+    // from the shared pivot, mirrored with the rest.
+    const weigh = (geometry, name, weight, mirror = flip) => {
       const position = geometry.getAttribute('position');
-      const bend = new Float32Array(position.count * 2);
+      const bend = new Float32Array(position.count * JOINT_COUNT);
+      const shifts = joints.map((joint) => joint?.pivotAt && new Float32Array(position.count * 3));
       let any = false;
       for (let v = 0; v < position.count; v++) {
         const p = [mirror ? -position.getX(v) : position.getX(v), position.getY(v), position.getZ(v)];
         joints.forEach((joint, i) => {
           const w = joint ? weight(joint, p) : 0;
-          bend[v * 2 + i] = w;
-          any ||= w > 0;
+          bend[v * JOINT_COUNT + i] = w;
+          if (!w) return;
+          any = true;
+          const own = shifts[i] && joint.pivotAt(name, p);
+          if (own) mirrored(own.map((c, k) => c - joint.pivot[k]), mirror).forEach((c, k) => { shifts[i][v * 3 + k] = c; });
         });
       }
-      if (any) geometry.setAttribute('bend', new BufferAttribute(bend, 2));
-      return any;
+      if (!any) return false;
+      geometry.setAttribute('bend', new BufferAttribute(bend, JOINT_COUNT));
+      shifts.forEach((shift, i) => shift?.some(Boolean) && geometry.setAttribute(`bendShift${i}`, new BufferAttribute(shift, 3)));
+      return true;
     };
     const claim = (mesh, moved) => {
       if (!moved) return;
@@ -310,12 +440,12 @@ export function createRig({ records, skeleton, head = null, face = null }) {
     parts.forEach(([group, part]) => group.children.forEach((mesh) => {
       if (!mesh.geometry || (!whole && !mesh.name.endsWith(suffix))) return;
       const mirror = whole ? mesh.name.endsWith('.l') : flip;
-      claim(mesh, weigh(mesh.geometry, (joint, p) => joint.bones(mesh.name, p, part), mirror));
+      claim(mesh, weigh(mesh.geometry, mesh.name, (joint, p) => joint.bones(mesh.name, p, part), mirror));
     }));
     records.filter((r) => whole || r.side === side).forEach((rec) => {
       const mirror = whole ? rec.side === 'left' : flip;
       const muscle = { id: rec.id, group: rec.group, insertionPoint: mirrored(rec.insertionPoint, mirror) };
-      claim(rec.mesh, weigh(rec.mesh.geometry, (joint, p) => {
+      claim(rec.mesh, weigh(rec.mesh.geometry, rec.id, (joint, p) => {
         const s = joint.along.reduce((sum, v, i) => sum + v * (p[i] - joint.pivot[i]), 0);
         return joint.muscle(muscle, s, p);
       }, mirror));
@@ -345,9 +475,9 @@ export function createRig({ records, skeleton, head = null, face = null }) {
         const d = (position.getX(v) - point[0]) ** 2 + (position.getY(v) - point[1]) ** 2 + (position.getZ(v) - point[2]) ** 2;
         if (d < best) { best = d; at = v; }
       }
-      current.riding.set(point, [bend.getX(at), bend.getY(at)]);
+      current.riding.set(point, [weightsAt(rec.mesh.geometry, at), shiftsAt(shiftsOf(rec.mesh.geometry), at)]);
     }
-    return bendVector(out, current.riding.get(point));
+    return bendVector(out, ...current.riding.get(point));
   }
 
   /**
@@ -359,9 +489,9 @@ export function createRig({ records, skeleton, head = null, face = null }) {
     const v = new Vector3();
     const rest = bent.map(({ geometry }) => {
       const { boundingSphere, boundingBox } = geometry;
-      const position = geometry.getAttribute('position'), bend = geometry.getAttribute('bend');
+      const position = geometry.getAttribute('position'), shifts = shiftsOf(geometry);
       const posed = new Float32Array(position.count * 3);
-      for (let i = 0; i < position.count; i++) bendVector(v.fromBufferAttribute(position, i), [bend.getX(i), bend.getY(i)]).toArray(posed, i * 3);
+      for (let i = 0; i < position.count; i++) bendVector(v.fromBufferAttribute(position, i), weightsAt(geometry, i), shiftsAt(shifts, i)).toArray(posed, i * 3);
       geometry.setAttribute('position', new BufferAttribute(posed, 3));
       geometry.boundingSphere = geometry.boundingBox = null;
       return { geometry, position, boundingSphere, boundingBox };
@@ -378,7 +508,7 @@ export function createRig({ records, skeleton, head = null, face = null }) {
   function release() {
     BEND.uBendAngle.value.fill(0);
     bent.forEach(({ geometry, drawn }) => {
-      geometry.deleteAttribute('bend');
+      ['bend', 'bendShift0', 'bendShift1', 'bendShift2'].forEach((name) => geometry.deleteAttribute(name));
       drawn.forEach((m) => { m.frustumCulled = true; });
     });
     bent = [];

@@ -18,17 +18,17 @@ import {
 import { STUDIES } from './studies.js?v=guided-labels-1';
 import { createModelLabels } from './model-labels.js?v=learn-1';
 import { searchMuscles } from './search.js';
-import { createRig, MOVEMENTS } from './motion/rig.js?v=motion-2';
-import { exercisesFor } from './exercises.js?v=motion-2';
+import { createRig, MOVEMENTS } from './motion/rig.js?v=motion-3';
+import { exercisesFor } from './exercises.js?v=motion-3';
 import { seenFrom } from './anatomy/sides.js';
 import { createQuizRounds } from './quiz.js';
-import { createMovementController } from './movement.js?v=motion-2';
+import { createMovementController } from './movement.js?v=motion-3';
 
 import { OrbitControls } from './controls.js?v=study-views-1';
-import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=motion-2';
-import { loadAtlas } from './anatomy/atlas.js?v=motion-2';
+import { buildMuscles, LAYERS, GROUPS } from './anatomy/build.js?v=motion-3';
+import { loadAtlas } from './anatomy/atlas.js?v=motion-3';
 import { abdominalCutaway } from './anatomy/cutaway.js?v=guided-labels-1';
-import { bakeOcclusion } from './geometry/occlusion.js?v=motion-2';
+import { bakeOcclusion } from './geometry/occlusion.js?v=motion-3';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];

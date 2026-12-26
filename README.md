@@ -15,8 +15,8 @@ layers, search muscles, and inspect actions, attachment descriptions and nerve s
 - Origin and insertion markers, clinical notes, and a dedicated rotator cuff view.
 - Light and dark themes, keyboard controls and a mobile details sheet.
 - A dedicated mobile canvas area, compact cards and safe-area-aware controls.
-- Joint movements played on the anatomy itself: 38 movements covering 77 structures, from
-  the limbs to the shoulder blade, trunk and neck.
+- Joint movements played on the anatomy itself: 45 movements covering 82 structures, from
+  the limbs to the shoulder blade, trunk, neck, fingers and toes.
 - 56 exercises, listed by the muscle they build, with steps and a demonstration on the body.
 - Close-up tissue shading on the selected muscle, with distance-filtered detail.
 - Five-question identification quizzes with scores, action and nerve-supply feedback.
@@ -205,7 +205,12 @@ its full thickness. `src/motion/rig.js` holds the joints, the weights and the
 movements. The shoulder blade and collarbone turn where the collarbone meets the
 breastbone, which lets the arm go overhead. The spine and neck have no single
 hinge, so their turn is shared out along their length and moves both sides at
-once. The bending is illustrative, and a contracting belly swells by a fixed small
+once. Up to three joints turn at a time, which is what a fist needs: the knuckles,
+then the middle and end joints of the fingers. A row of joints like the knuckles
+shares one axis and angle, but each finger turns about its own joint, so a vertex
+can also carry how far its joint is from the shared one. The model has no
+metacarpals or metatarsals, so the digits turn about joints measured from their
+own phalanges. The bending is illustrative, and a contracting belly swells by a fixed small
 amount.
 
 `src/exercises.js` is the exercise catalogue. `npm run test:exercises` checks that

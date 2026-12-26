@@ -4,11 +4,14 @@ What has been asked for or suggested, and where it stands.
 
 ## Done
 
-- **See the muscle actually move.** 38 joint movements play on the 3D body, and
-  77 of the 90 structures have one. Replaces the line drawing.
+- **See the muscle actually move.** 45 joint movements play on the 3D body, and
+  82 of the 90 structures have one. Replaces the line drawing.
 - **Trunk, shoulder blade and neck.** The trunk bends, straightens, side bends
   and turns; the shoulder blade lifts, drops, squeezes back, reaches forward and
   turns so the arm can go overhead; the neck nods, tips back, tilts and turns.
+- **Fingers and toes.** The fingers make a fist, straighten and spread; the
+  thumb and little finger reach across the palm; the toes curl and lift, and the
+  big toe draws away from the others.
 - **Exercises for each muscle, and how to do them.** 56 exercises, each with
   steps, a mistake to avoid and, where the joint can move, a demonstration. The
   five structures with no exercise say why.
@@ -17,18 +20,20 @@ What has been asked for or suggested, and where it stands.
 
 ## Next for movement
 
-13 structures have no movement yet. In rough order of value:
+8 structures have no movement yet. In rough order of value:
 
-1. **Fingers and toes**, for the hand and foot muscles.
-2. **Breathing**, for the intercostals, serratus posterior inferior and
+1. **Breathing**, for the intercostals, serratus posterior inferior and
    transversus abdominis: the ribs lifting and the belly drawing in.
-3. **Swallowing and the jaw**, for the sternohyoid, omohyoid and platysma.
+2. **Swallowing and the jaw**, for the sternohyoid, omohyoid and platysma.
 
 The iliotibial band is a band rather than a muscle, and semispinalis capitis has
 no 3D model yet.
 
-Whole-body exercises (a full squat, a push-up) need more than two joints at once;
-the shader turns at most two.
+The shader now turns three joints at once, so a squat (ankle, knee and hip) could
+be shown on one leg. Both legs at once, or a push-up, need more.
+
+The thumb stays straight in a fist: its joints turn about a different axis from
+the fingers', and all three joint slots are taken by the fingers.
 
 ## Next for exercises
 
