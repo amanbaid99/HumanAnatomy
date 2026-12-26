@@ -8,7 +8,7 @@
  * sides at once.
  */
 import { BufferAttribute, Vector3 } from '../../vendor/three.module.min.js';
-import { BEND, JOINT_COUNT, bendVector } from './bend.js?v=motion-3';
+import { BEND, JOINT_COUNT, bendVector } from './bend.js?v=motion-4';
 
 const HAND = /hand|scaphoid|lunate|triquetr|pisiform|trapezi|trapezoid|capitate|hamate/;
 const FOOT = /foot|talus|calcaneus|navicular|cuneiform|cuboid/;
@@ -121,6 +121,90 @@ function digitJoint(limb, digits, level, { ramps = {}, muscles = DIGIT_MUSCLES[l
   };
 }
 const FINGERS = [1, 2, 3, 4], TOES = [0, 1, 2, 3, 4];
+
+/**
+ * The ribs, measured from the skeleton the first time they are needed: where
+ * each one meets the spine, which is the end it turns about, and a scatter of
+ * points along it and its cartilage to tell which rib a vertex is nearest. The
+ * breastbone goes with the ribs it is joined to.
+ */
+const RIB_ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
+const RIB = /^(costal-cartilage-of-)?(\w+)-rib\.[rl]$/;
+const STERNUM = /^(manubrium-of-sternum|body-of-sternum|xiphoid-process)/;
+// How far each rib swings out to the side as well as up. The upper ribs mostly
+// lift at the front, the lower ones mostly widen.
+const RIB_WIDENING = [0.2, 0.3, 0.4, 0.6, 0.8, 1, 1, 1, 1, 1, 0.6, 0.5];
+let RIBS = null;
+function measureRibs(skeleton) {
+  if (RIBS) return RIBS;
+  RIBS = { heads: [], samples: [] };
+  skeleton.children.forEach((mesh) => {
+    const match = RIB.exec(mesh.name);
+    if (!match || !mesh.name.endsWith('.r')) return;
+    const rib = RIB_ORDINAL.indexOf(match[2]);
+    const position = mesh.geometry.getAttribute('position');
+    const step = Math.max(1, Math.floor(position.count / 60));
+    for (let v = 0; v < position.count; v++) {
+      const p = [position.getX(v), position.getY(v), position.getZ(v)];
+      if (v % step === 0) RIBS.samples.push({ p, rib });
+      if (!match[1] && (!RIBS.heads[rib] || p[0] < RIBS.heads[rib][0])) RIBS.heads[rib] = p;
+    }
+  });
+  return RIBS;
+}
+/**
+ * The two ribs a point lies between and how far it is toward the second, so
+ * that muscle spanning a gap turns smoothly from one rib's way to the next's.
+ */
+function betweenRibs(p) {
+  const near = new Map();
+  RIBS.samples.forEach((sample) => {
+    const d = Math.hypot(sample.p[0] - p[0], sample.p[1] - p[1], sample.p[2] - p[2]);
+    if (!(near.get(sample.rib) <= d)) near.set(sample.rib, d);
+  });
+  const [[a, da], [b, db]] = [...near].sort((x, y) => x[1] - y[1]);
+  return { a, b, t: da / (da + db) };
+}
+const lerp = (x, y, t) => x + (y - x) * t;
+// Where a vertex turns, and how far it widens: a rib's own for its bone, a
+// blend of two for anything else.
+function ribPivot(name, p) {
+  const match = RIB.exec(name);
+  if (match) return RIBS.heads[RIB_ORDINAL.indexOf(match[2])];
+  const { a, b, t } = betweenRibs(p);
+  return RIBS.heads[a].map((v, k) => lerp(v, RIBS.heads[b][k], t));
+}
+function ribWidening(name, p) {
+  const match = RIB.exec(name);
+  if (match) return RIB_WIDENING[RIB_ORDINAL.indexOf(match[2])];
+  const { a, b, t } = betweenRibs(p);
+  return lerp(RIB_WIDENING[a], RIB_WIDENING[b], t);
+}
+const ABDOMINAL_WALL = ['rectus-abdominis', 'external-oblique', 'internal-oblique', 'transversus-abdominis'];
+
+/**
+ * All the ribs at once, each turning about its own head. `widen` is the bucket
+ * handle: a turn about a line running forward and down along the ribs, which is
+ * the mirror image on the other side, so the left ribs take it the other way.
+ */
+function ribJoint(widen) {
+  return {
+    whole: true, pivot: [0.0162, 1.3702, -0.0625], along: [0, 1, 0],
+    setup: measureRibs,
+    pivotAt: ribPivot,
+    bones: (n, p) => {
+      const sign = n.endsWith('.l') ? -1 : 1;
+      if (RIB.test(n)) return widen ? sign * ribWidening(n, p) : 1;
+      return STERNUM.test(n) && !widen ? 1 : 0;
+    },
+    muscle: (m, s, p) => {
+      const share = m.id === 'intercostals' ? 1
+        : m.id === 'serratus-posterior-inferior' ? smooth(0.03, 0.09, p[0])
+        : ABDOMINAL_WALL.includes(m.id) ? smooth(1.12, 1.24, p[1]) : 0;
+      return share && widen ? (m.left ? -1 : 1) * share * ribWidening(m.id, p) : share;
+    },
+  };
+}
 
 /**
  * A joint: where it turns, which bones it carries, and how each muscle hands
@@ -248,6 +332,16 @@ Object.assign(JOINTS, {
   toeMiddles: digitJoint('foot', TOES, 1),
   toeEnds: digitJoint('foot', TOES, 2),
   bigToe: digitJoint('foot', [0], 0, { ramps: { 'abductor-hallucis': [-0.08, 0.01] } }),
+  ribsLift: ribJoint(false),
+  ribsWiden: ribJoint(true),
+  // The front of the belly drawn in toward the spine: a slight turn about a
+  // line far above, which carries the wall almost straight back.
+  belly: {
+    whole: true, pivot: [0, 1.9, 0], along: [0, 1, 0],
+    bones: () => 0,
+    muscle: (m, s, p) => (ABDOMINAL_WALL.includes(m.id)
+      ? smooth(-0.02, 0.07, p[2]) * smooth(0.88, 0.98, p[1]) * (1 - smooth(1.12, 1.24, p[1])) : 0),
+  },
 });
 
 // Both shoulders at once, for when the trunk moves and the arms should keep
@@ -270,6 +364,8 @@ const SOLE_NORMAL = [-0.130, -0.986, -0.079];
 // The thumb swings round this from its base, fitted so its tip comes to rest in
 // front of the palm by the little finger.
 const OPPOSITION_AXIS = [0.188, 0.941, -0.282];
+// Forward and down along the middle ribs, from their heads to the breastbone.
+const RIB_AXIS = [0, -0.447, 0.894];
 const turn = (joint, axis, from, to = from) => ({ joint, axis, from, to });
 
 /**
@@ -325,6 +421,8 @@ export const MOVEMENTS = {
   toeFlexion: { title: 'Toe flexion', does: 'curl the toes down', everyday: 'Gripping the ground as you push off to walk.', from: 'Toes flat', to: 'Toes curled down', far: turn('toeEnds', TOE_AXIS, 0, 35), mid: turn('toeMiddles', TOE_AXIS, 0, 45), near: turn('toeBases', TOE_AXIS, 0, 35), floor: false, look: { at: [0.1, 0.04, 0.06], tall: 0.2, round: 1.45 } },
   toeExtension: { title: 'Toe extension', does: 'lift the toes up', everyday: 'Lifting your toes to slip on a shoe.', from: 'Toes flat', to: 'Toes lifted', far: turn('toeEnds', TOE_AXIS, 0, -10), near: turn('toeBases', TOE_AXIS, 0, -45), floor: false, look: { at: [0.1, 0.05, 0.06], tall: 0.2, round: 1.45 } },
   bigToeAbduction: { title: 'Big toe abduction', does: 'draw the big toe away from the other toes', everyday: 'Spreading your toes for balance in bare feet.', from: 'Big toe in line', to: 'Big toe drawn away', near: turn('bigToe', SOLE_NORMAL, 0, 24), floor: false, look: { at: [0.09, 0.04, 0.07], tall: 0.2, round: 0.15 } },
+  breathingIn: { title: 'Breathing in', does: 'lift the ribs, so the chest grows deeper and wider', everyday: 'Taking a deep breath before going under water.', from: 'Breath let out', to: 'Chest full of air', mid: turn('ribsWiden', RIB_AXIS, 0, 8), near: turn('ribsLift', X, 0, -6), look: { at: [0.04, 1.28, 0.05], tall: 0.55, round: 0.55 } },
+  forcedExhalation: { title: 'Breathing out hard', does: 'pull the ribs down and draw the belly in, pushing air out', everyday: 'Blowing out candles, or coughing.', from: 'Chest full of air', to: 'Air pushed out', far: turn('belly', X, 0, 1.3), mid: turn('ribsWiden', RIB_AXIS, 8, -3), near: turn('ribsLift', X, -6, 2), look: { at: [0.03, 1.16, 0.03], tall: 0.6, round: 1.4 } },
   eversion: { title: 'Ankle eversion', does: 'turn the sole of the foot outward', everyday: 'Staying steady on uneven ground.', from: 'Sole level', to: 'Sole turned outward', far: turn('ankle', Z, -6, 24), floor: false, look: { at: [0.08, 0.24, 0], tall: 0.62, round: 0.75 } },
 };
 
@@ -374,6 +472,8 @@ const LEADS = {
   neckExtension: ['splenius-capitis'],
   neckLateralFlexion: ['scalenes'],
   neckRotation: ['sternocleidomastoid'],
+  breathingIn: ['intercostals'],
+  forcedExhalation: ['transversus-abdominis', 'serratus-posterior-inferior'],
 };
 export const movementOf = (muscle) => Object.keys(LEADS).find((id) => LEADS[id].includes(muscle)) || null;
 
@@ -395,6 +495,7 @@ export function createRig({ records, skeleton, head = null, face = null }) {
     const movement = MOVEMENTS[id];
     const flip = side === 'left';
     const joints = [movement.far, movement.mid, movement.near].map((part) => part && { ...part, ...JOINTS[part.joint] });
+    joints.forEach((joint) => joint?.setup?.(skeleton));
     joints.forEach((joint, i) => {
       if (!joint) return;
       BEND.uBendPivot.value[i].set(...mirrored(joint.pivot, flip));
@@ -444,7 +545,7 @@ export function createRig({ records, skeleton, head = null, face = null }) {
     }));
     records.filter((r) => whole || r.side === side).forEach((rec) => {
       const mirror = whole ? rec.side === 'left' : flip;
-      const muscle = { id: rec.id, group: rec.group, insertionPoint: mirrored(rec.insertionPoint, mirror) };
+      const muscle = { id: rec.id, group: rec.group, left: mirror, insertionPoint: mirrored(rec.insertionPoint, mirror) };
       claim(rec.mesh, weigh(rec.mesh.geometry, rec.id, (joint, p) => {
         const s = joint.along.reduce((sum, v, i) => sum + v * (p[i] - joint.pivot[i]), 0);
         return joint.muscle(muscle, s, p);

@@ -92,7 +92,7 @@ export const EXERCISES = [
     works: ['multifidus', 'erector-spinae'], also: ['gluteus-maximus', 'transversus-abdominis'],
     steps: ['Kneel on all fours, hands under shoulders and knees under hips.', 'Reach one arm forward and the opposite leg back until both are level with your body.', 'Hold for five seconds without tipping, then change sides.'],
     watch: 'Letting the hips roll open. Imagine a cup of water on your lower back.' },
-  { id: 'rib-breathing', name: 'Deep rib breathing', kit: 'No equipment',
+  { id: 'rib-breathing', name: 'Deep rib breathing', kit: 'No equipment', movement: 'breathingIn',
     works: ['intercostals', 'serratus-posterior-inferior'], also: ['scalenes', 'transversus-abdominis'],
     steps: ['Sit tall with your hands around your lower ribs.', 'Breathe in slowly through the nose and feel the ribs widen into your hands.', 'Breathe out through pursed lips until the ribs draw right in.'],
     watch: 'Lifting the shoulders to breathe. Stop and breathe normally if you feel light-headed.' },

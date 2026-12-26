@@ -4,14 +4,16 @@ What has been asked for or suggested, and where it stands.
 
 ## Done
 
-- **See the muscle actually move.** 45 joint movements play on the 3D body, and
-  82 of the 90 structures have one. Replaces the line drawing.
+- **See the muscle actually move.** 47 joint movements play on the 3D body, and
+  85 of the 90 structures have one. Replaces the line drawing.
 - **Trunk, shoulder blade and neck.** The trunk bends, straightens, side bends
   and turns; the shoulder blade lifts, drops, squeezes back, reaches forward and
   turns so the arm can go overhead; the neck nods, tips back, tilts and turns.
 - **Fingers and toes.** The fingers make a fist, straighten and spread; the
   thumb and little finger reach across the palm; the toes curl and lift, and the
   big toe draws away from the others.
+- **Breathing.** The ribs lift and widen to breathe in; to breathe out hard
+  they drop and the belly draws in.
 - **Exercises for each muscle, and how to do them.** 56 exercises, each with
   steps, a mistake to avoid and, where the joint can move, a demonstration. The
   five structures with no exercise say why.
@@ -20,11 +22,12 @@ What has been asked for or suggested, and where it stands.
 
 ## Next for movement
 
-8 structures have no movement yet. In rough order of value:
+5 structures have no movement yet:
 
-1. **Breathing**, for the intercostals, serratus posterior inferior and
-   transversus abdominis: the ribs lifting and the belly drawing in.
-2. **Swallowing and the jaw**, for the sternohyoid, omohyoid and platysma.
+- **Swallowing and the jaw**, for the sternohyoid, omohyoid and platysma.
+
+The diaphragm, the main breathing muscle, isn't in the model, so breathing shows
+only the ribs and the belly wall.
 
 The iliotibial band is a band rather than a muscle, and semispinalis capitis has
 no 3D model yet.

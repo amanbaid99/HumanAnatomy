@@ -56,6 +56,7 @@ try {
       ['Splenius capitis', 'Neck extension'], ['Sternocleidomastoid', 'Neck rotation'],
       ['Flexor digitorum superficialis', 'Finger flexion'], ['Interossei', 'Finger abduction'], ['Thenar eminence', 'Opposition'],
       ['Flexor hallucis longus', 'Toe flexion'], ['Extensor digitorum brevis', 'Toe extension'], ['Abductor hallucis', 'Big toe abduction'],
+      ['Intercostals', 'Breathing in'], ['Transversus abdominis', 'Breathing out hard'],
     ]) {
       await choose(page, q);
       check(`${q} offers ${title.toLowerCase()}`, await page.isVisible('#motion-pane') && (await page.textContent('#motion-title')) === title);

@@ -11,8 +11,8 @@ import {
   Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, BackSide, Color, Vector3,
 } from '../../vendor/three.module.min.js';
 import { tubeLoft, sheetLoft } from '../geometry/loft.js';
-import { applyOcclusionToMaterial } from '../geometry/occlusion.js?v=motion-3';
-import { applyBend } from '../motion/bend.js?v=motion-3';
+import { applyOcclusionToMaterial } from '../geometry/occlusion.js?v=motion-4';
+import { applyBend } from '../motion/bend.js?v=motion-4';
 import { MUSCLES } from './muscles.js';
 
 export const LAYERS = {
